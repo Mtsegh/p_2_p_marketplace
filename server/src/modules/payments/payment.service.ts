@@ -1,3 +1,4 @@
+import { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/app-error.js";
 import { logger } from "../../lib/logger.js";
@@ -101,15 +102,28 @@ export async function createCheckout(userId: string, dealId: string) {
  */
 export async function handleWebhook(payload: WebhookPayload) {
   if (payload.type !== "payment.succeeded") {
-    // Failed payments are recorded as events but do not change deal state here.
-    await prisma.webhookEvent.create({
-      data: {
-        providerEventId: payload.id,
-        provider: testPaymentProvider.name,
-        type: payload.type,
-        payload: payload as object,
-      },
-    });
+    // Failed payments are recorded but do not change deal state. This branch
+    // must be idempotent too: a replayed event is ignored rather than throwing
+    // a P2002 and turning a harmless retry into a 500.
+    try {
+      await prisma.webhookEvent.create({
+        data: {
+          providerEventId: payload.id,
+          provider: testPaymentProvider.name,
+          type: payload.type,
+          payload: payload as object,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        return { alreadyProcessed: true, changed: false };
+      }
+      throw error;
+    }
+
     return { alreadyProcessed: false, changed: false };
   }
 

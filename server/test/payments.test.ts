@@ -179,6 +179,27 @@ describe("POST /api/v1/payments/webhook", () => {
     await postWebhook(payload, "bad-signature").expect(401);
   });
 
+  it("replaying a non-success event is idempotent, not a 500", async () => {
+    const payload = {
+      id: "evt_failed_replay",
+      type: "payment.failed",
+      data: { providerPaymentId: "test_pay_failed" },
+    };
+    const signature = signWebhookBody(JSON.stringify(payload));
+
+    const first = await postWebhook(payload, signature).expect(200);
+    const second = await postWebhook(payload, signature).expect(200);
+
+    expect(first.body.data.alreadyProcessed).toBe(false);
+    expect(second.body.data.alreadyProcessed).toBe(true);
+    expect(second.body.data.changed).toBe(false);
+    expect(
+      await prisma.webhookEvent.count({
+        where: { providerEventId: "evt_failed_replay" },
+      }),
+    ).toBe(1);
+  });
+
   it("marks the transaction succeeded and moves the deal to PAYMENT_PENDING", async () => {
     const { buyer, deal } = await paidDealSetup();
 
