@@ -27,6 +27,7 @@ export const memoryProvider: StorageProvider = {
       url: `http://localhost/memory-upload/${key}`,
       fields: {},
       contentType: input.contentType,
+      sizeBytes: input.sizeBytes,
     };
 
     pendingUploads.set(key, upload);
@@ -41,6 +42,26 @@ export const memoryProvider: StorageProvider = {
 
   publicUrl(key: string): string {
     return `http://localhost/memory-object/${key}`;
+  },
+
+  async getObjectMetadata(key) {
+    const pending = pendingUploads.get(key);
+
+    if (pending) {
+      return {
+        contentType: pending.contentType,
+        sizeBytes: pending.sizeBytes,
+      };
+    }
+
+    const object = objects.get(key);
+
+    if (!object) return null;
+
+    return {
+      contentType: object.contentType,
+      sizeBytes: object.bytes.length,
+    };
   },
 };
 

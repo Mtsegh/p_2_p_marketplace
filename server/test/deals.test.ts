@@ -282,6 +282,33 @@ describe("reject and cancel", () => {
     expect(response.body.data.deal.status).toBe("CANCELLED");
   });
 
+  it("lets the seller cancel an unpaid accepted deal and restores the listing", async () => {
+    const { seller, buyer, listing } = await setup();
+    const deal = await propose(buyer.accessToken, listing.id).expect(201);
+    const dealId = deal.body.data.deal.id;
+
+    await auth(seller.accessToken)(
+      request(app)
+        .post(`/api/v1/deals/${dealId}/accept`)
+        .set("Origin", "http://localhost:3000"),
+    ).expect(200);
+
+    expect(
+      (await prisma.listing.findUnique({ where: { id: listing.id } }))?.status,
+    ).toBe("RESERVED");
+
+    const response = await auth(seller.accessToken)(
+      request(app)
+        .post(`/api/v1/deals/${dealId}/cancel`)
+        .set("Origin", "http://localhost:3000"),
+    ).expect(200);
+
+    expect(response.body.data.deal.status).toBe("CANCELLED");
+    expect(
+      (await prisma.listing.findUnique({ where: { id: listing.id } }))?.status,
+    ).toBe("ACTIVE");
+  });
+
   it("a stranger cannot act on a deal", async () => {
     const { buyer, listing } = await setup();
     const stranger = await registerUser(app);

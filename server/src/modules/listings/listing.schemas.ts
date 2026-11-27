@@ -73,9 +73,6 @@ export const updateListingSchema = z
     listingType: z.enum(["SALE", "EXCHANGE", "BOTH"]).optional(),
     categoryId,
     location: location.optional(),
-    status: z
-      .enum(["DRAFT", "ACTIVE", "RESERVED", "SOLD", "EXCHANGED", "REMOVED"])
-      .optional(),
   })
   .partial()
   .strict()

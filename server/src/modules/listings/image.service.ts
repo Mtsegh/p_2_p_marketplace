@@ -83,6 +83,26 @@ export async function completeUpload(
     );
   }
 
+  // Only keys issued for this listing may be completed. Without this check a
+  // caller could attach another listing's object (or invent a key entirely).
+  if (!input.key.startsWith(`listings/${listingId}/`)) {
+    throw new AppError(
+      "INVALID_UPLOAD_KEY",
+      422,
+      "This object key was not issued for this listing",
+    );
+  }
+
+  const metadata = await storageProvider.getObjectMetadata(input.key);
+
+  if (!metadata || metadata.sizeBytes <= 0) {
+    throw new AppError(
+      "UPLOAD_NOT_FOUND",
+      409,
+      "No completed upload was found for this key",
+    );
+  }
+
   // Enforce the limit here too: a caller could skip presign and call complete
   // directly, so the presign check alone is not enough.
   const imageCount = await repository.countImages(listingId);
@@ -99,8 +119,8 @@ export async function completeUpload(
     {
       key: input.key,
       url: storageProvider.publicUrl(input.key),
-      mimeType: "application/octet-stream",
-      sizeBytes: 0,
+      mimeType: metadata.contentType,
+      sizeBytes: metadata.sizeBytes,
       width: null,
       height: null,
     },

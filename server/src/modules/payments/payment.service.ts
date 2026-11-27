@@ -47,6 +47,22 @@ export async function createCheckout(userId: string, dealId: string) {
     );
   }
 
+  // A paid or refunded transaction is final even though the deal has already
+  // moved out of ACCEPTED by the time the webhook lands.
+  const existing = deal.transactions[0];
+
+  if (existing?.status === "SUCCEEDED") {
+    throw new AppError("ALREADY_PAID", 409, "This deal has already been paid for");
+  }
+
+  if (existing?.status === "REFUNDED") {
+    throw new AppError(
+      "TRANSACTION_REFUNDED",
+      409,
+      "This payment was refunded and cannot be retried",
+    );
+  }
+
   if (deal.status !== "ACCEPTED") {
     throw new AppError(
       "INVALID_STATUS",
@@ -55,9 +71,7 @@ export async function createCheckout(userId: string, dealId: string) {
     );
   }
 
-  // Return the existing pending/succeeded transaction's checkout URL on retry.
-  const existing = deal.transactions[0];
-
+  // Return the existing pending transaction's checkout URL on retry.
   if (existing) {
     const url = `https://checkout.test/pay/${existing.providerPaymentId}`;
     return {
@@ -127,7 +141,9 @@ export async function handleWebhook(payload: WebhookPayload) {
     return { alreadyProcessed: false, changed: false };
   }
 
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await (async () => {
+    try {
+      return await prisma.$transaction(async (tx) => {
     const applied = await repository.applySucceededEvent(tx, {
       providerEventId: payload.id,
       provider: testPaymentProvider.name,
@@ -175,8 +191,21 @@ export async function handleWebhook(payload: WebhookPayload) {
       }
     }
 
-    return applied;
-  });
+      return applied;
+      });
+    } catch (error) {
+      // Two identical success webhooks can both pass the pre-check inside
+      // applySucceededEvent. The unique event id decides the winner; a P2002
+      // here means this delivery is a duplicate, not a server error.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        return { alreadyProcessed: true, transaction: null };
+      }
+      throw error;
+    }
+  })();
 
   // Notify both sides once funds are secured (idempotent notification keys).
   if (!result.alreadyProcessed && result.transaction) {

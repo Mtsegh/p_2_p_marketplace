@@ -27,8 +27,20 @@ export interface PaymentProvider {
   }): Promise<PaymentIntent>;
 
   capture(providerPaymentId: string): Promise<void>;
-  refund(providerPaymentId: string, amountCents?: number): Promise<void>;
-  payout(destination: string, amountCents: number): Promise<string>;
+  /**
+   * `idempotencyKey` must be stable across retries so a gateway never refunds
+   * or pays out the same deal twice.
+   */
+  refund(
+    providerPaymentId: string,
+    amountCents: number | undefined,
+    idempotencyKey: string,
+  ): Promise<void>;
+  payout(
+    destination: string,
+    amountCents: number,
+    idempotencyKey: string,
+  ): Promise<string>;
   /** Creates a connected account for a seller so they can receive payouts. */
   createPayoutAccount(input: {
     userId: string;

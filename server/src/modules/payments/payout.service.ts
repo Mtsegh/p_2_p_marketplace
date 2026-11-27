@@ -19,7 +19,7 @@ export async function onboardSeller(userId: string, input: OnboardInput) {
   }
 
   if (user.payoutOnboardedAt && user.payoutAccountId) {
-    return { onboarded: true, accountId: user.payoutAccountId };
+    return { onboarded: true, onboardedAt: user.payoutOnboardedAt!.toISOString() };
   }
 
   const account = await testPaymentProvider.createPayoutAccount({
@@ -36,7 +36,7 @@ export async function onboardSeller(userId: string, input: OnboardInput) {
     },
   });
 
-  return { onboarded: true, accountId: account.accountId };
+  return { onboarded: true, onboardedAt: new Date().toISOString() };
 }
 
 /** Payout status is safe to expose; the gateway account id is not. */

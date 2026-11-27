@@ -103,19 +103,35 @@ describe("POST /api/v1/listings/:listingId/images/presign", () => {
   });
 });
 
+async function presignKey(
+  token: string,
+  listingId: string,
+): Promise<string> {
+  const response = await request(app)
+    .post(`/api/v1/listings/${listingId}/images/presign`)
+    .set("Authorization", `Bearer ${token}`)
+    .send(validUpload)
+    .expect(200);
+
+  return response.body.data.upload.key as string;
+}
+
 describe("POST /api/v1/listings/:listingId/images/complete", () => {
-  it("records the image after upload", async () => {
+  it("records the image after upload with real metadata", async () => {
     const { user, listing } = await verifiedUserWithListing();
+    const key = await presignKey(user.accessToken, listing.id);
 
     const response = await request(app)
       .post(`/api/v1/listings/${listing.id}/images/complete`)
       .set("Authorization", `Bearer ${user.accessToken}`)
-      .send({ key: `listings/${listing.id}/some-uuid.jpg` })
+      .send({ key })
       .expect(200);
 
     expect(response.body.data.image).toMatchObject({
-      key: `listings/${listing.id}/some-uuid.jpg`,
+      key,
       url: expect.any(String),
+      mimeType: "image/jpeg",
+      sizeBytes: validUpload.sizeBytes,
       position: 0,
     });
 
@@ -124,6 +140,31 @@ describe("POST /api/v1/listings/:listingId/images/complete", () => {
       .expect(200);
 
     expect(detail.body.data.listing.images).toHaveLength(1);
+  });
+
+  it("rejects a key issued for a different listing", async () => {
+    const { user, listing } = await verifiedUserWithListing();
+    const other = await verifiedUserWithListing();
+    const otherKey = await presignKey(
+      other.user.accessToken,
+      other.listing.id,
+    );
+
+    await request(app)
+      .post(`/api/v1/listings/${listing.id}/images/complete`)
+      .set("Authorization", `Bearer ${user.accessToken}`)
+      .send({ key: otherKey })
+      .expect(422);
+  });
+
+  it("rejects an unknown key", async () => {
+    const { user, listing } = await verifiedUserWithListing();
+
+    await request(app)
+      .post(`/api/v1/listings/${listing.id}/images/complete`)
+      .set("Authorization", `Bearer ${user.accessToken}`)
+      .send({ key: `listings/${listing.id}/not-issued.jpg` })
+      .expect(409);
   });
 
   it("rejects a non-owner", async () => {

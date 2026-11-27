@@ -99,7 +99,6 @@ export async function updateListing(
     ...(input.priceCents !== undefined && { priceCents: input.priceCents }),
     ...(input.currency !== undefined && { currency: input.currency }),
     ...(input.listingType !== undefined && { listingType: input.listingType }),
-    ...(input.status !== undefined && { status: input.status }),
     ...(input.categoryId !== undefined && {
       categoryId: input.categoryId ?? null,
     }),

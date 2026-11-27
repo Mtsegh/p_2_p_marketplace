@@ -6,6 +6,8 @@ import { AppError } from "../../lib/app-error.js";
 import { testPaymentProvider } from "../payments/payment.provider.js";
 import { logger } from "../../lib/logger.js";
 import { notifyDealEvent } from "../notifications/deal-notifications.service.js";
+import { invalidateCache } from "../../lib/cache.js";
+import { finalizeDealListings } from "./listing-status.js";
 
 /** Formats a 6-digit code as "482 915" for readability. */
 export function formatCode(code: string): string {
@@ -140,6 +142,9 @@ export async function completeHandoff(
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    // Lock the deal so two simultaneous code submissions cannot both release funds.
+    await tx.$queryRaw`SELECT id FROM deals WHERE id = ${deal.id}::uuid FOR UPDATE`;
+
     const current = await tx.deal.findUnique({ where: { id: deal.id } });
 
     if (!current || current.status !== "PAYMENT_PENDING") {
@@ -154,18 +159,32 @@ export async function completeHandoff(
       throw new AppError("NOT_FOUND", 404, "Transaction not found");
     }
 
-    // Release funds to the seller's connected account.
-    await testPaymentProvider.payout(transaction.providerPaymentId, transaction.amountCents - transaction.feeCents);
-
-    await tx.ledgerEntry.create({
-      data: {
+    // Release funds to the seller's connected account, at most once.
+    const alreadyPaid = await tx.ledgerEntry.findFirst({
+      where: {
         transactionId: transaction.id,
-        type: "PAYOUT",
-        amountCents: transaction.amountCents - transaction.feeCents,
-        currency: transaction.currency,
         reference: `payout:${deal.id}`,
       },
+      select: { id: true },
     });
+
+    if (!alreadyPaid) {
+      await testPaymentProvider.payout(
+        transaction.providerPaymentId,
+        transaction.amountCents - transaction.feeCents,
+        `payout:${deal.id}`,
+      );
+
+      await tx.ledgerEntry.create({
+        data: {
+          transactionId: transaction.id,
+          type: "PAYOUT",
+          amountCents: transaction.amountCents - transaction.feeCents,
+          currency: transaction.currency,
+          reference: `payout:${deal.id}`,
+        },
+      });
+    }
 
     const updated = await tx.deal.update({
       where: { id: deal.id },
@@ -186,8 +205,12 @@ export async function completeHandoff(
       },
     });
 
+    await finalizeDealListings(tx, deal.id, "COMPLETED");
+
     return updated;
   });
+
+  await invalidateCache("categories:v1");
 
   try {
     const completedDeal = await prisma.deal.findUnique({

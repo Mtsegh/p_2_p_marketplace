@@ -144,6 +144,44 @@ describe("admin moderation and audit", () => {
     expect(db?.status).toBe("REMOVED");
   });
 
+  it("will not restore a removed listing that is part of a live deal", async () => {
+    const admin = await createAdmin(app);
+    const seller = await registerUser(app);
+    const buyer = await registerUser(app);
+
+    const listing = await prisma.listing.create({
+      data: {
+        ownerId: seller.id,
+        title: "In a deal",
+        description: "Cannot be restored yet",
+        location: "Lagos",
+        status: "REMOVED",
+      },
+    });
+
+    await prisma.deal.create({
+      data: {
+        listingId: listing.id,
+        buyerId: buyer.id,
+        sellerId: seller.id,
+        type: "SALE",
+        status: "ACCEPTED",
+        amountCents: 10000,
+      },
+    });
+
+    await request(app)
+      .patch(`/api/v1/admin/listings/${listing.id}`)
+      .set("Authorization", `Bearer ${admin.accessToken}`)
+      .set("Origin", "http://localhost:3000")
+      .send({ action: "restore", reason: "Mistake" })
+      .expect(409);
+
+    expect(
+      (await prisma.listing.findUnique({ where: { id: listing.id } }))?.status,
+    ).toBe("REMOVED");
+  });
+
   it("edits platform settings and reads them back", async () => {
     const admin = await createAdmin(app);
 

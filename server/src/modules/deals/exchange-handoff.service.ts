@@ -3,6 +3,8 @@ import { AppError } from "../../lib/app-error.js";
 import { logger } from "../../lib/logger.js";
 import { notifyDealEvent } from "../notifications/deal-notifications.service.js";
 import { testPaymentProvider } from "../payments/payment.provider.js";
+import { invalidateCache } from "../../lib/cache.js";
+import { finalizeDealListings } from "./listing-status.js";
 
 /**
  * Exchange deals complete only after BOTH parties confirm the handoff
@@ -62,6 +64,9 @@ export async function confirmExchangeHandoff(
   }
 
   const result = await prisma.$transaction(async (tx) => {
+    // Serialize both confirmations so one cannot overwrite the other.
+    await tx.$queryRaw`SELECT id FROM deals WHERE id = ${dealId}::uuid FOR UPDATE`;
+
     const current = await tx.deal.findUnique({ where: { id: dealId } });
 
     if (!current || current.status !== "PAYMENT_PENDING") {
@@ -79,9 +84,23 @@ export async function confirmExchangeHandoff(
         ? await tx.transaction.findUnique({ where: { id: txRow.id } })
         : null;
 
-      if (transaction && transaction.status === "SUCCEEDED") {
+      const alreadyPaid = transaction
+        ? await tx.ledgerEntry.findFirst({
+            where: {
+              transactionId: transaction.id,
+              reference: `payout:${dealId}`,
+            },
+            select: { id: true },
+          })
+        : null;
+
+      if (transaction && transaction.status === "SUCCEEDED" && !alreadyPaid) {
         const net = Math.max(0, transaction.amountCents - transaction.feeCents);
-        await testPaymentProvider.payout(transaction.providerPaymentId, net);
+        await testPaymentProvider.payout(
+          transaction.providerPaymentId,
+          net,
+          `payout:${dealId}`,
+        );
         await tx.ledgerEntry.create({
           data: {
             transactionId: transaction.id,
@@ -112,6 +131,8 @@ export async function confirmExchangeHandoff(
         },
       });
 
+      await finalizeDealListings(tx, dealId, "COMPLETED");
+
       return { deal: updated, completed: true };
     }
 
@@ -131,6 +152,10 @@ export async function confirmExchangeHandoff(
 
     return { deal: updated, completed: false };
   });
+
+  if (result.completed) {
+    await invalidateCache("categories:v1");
+  }
 
   // Notify both sides on completion.
   if (result.completed) {

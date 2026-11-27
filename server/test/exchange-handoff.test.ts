@@ -94,7 +94,8 @@ describe("exchange dual-lock handoff", () => {
   });
 
   it("completes only after both parties confirm", async () => {
-    const { buyer, seller, dealId } = await exchangeSetup();
+    const { buyer, seller, dealId, sellerListing, buyerListing } =
+      await exchangeSetup();
 
     await confirm(buyer.accessToken, dealId).expect(200);
     const second = await confirm(seller.accessToken, dealId).expect(200);
@@ -107,6 +108,31 @@ describe("exchange dual-lock handoff", () => {
     const deal = await prisma.deal.findUnique({ where: { id: dealId } });
     expect(deal?.status).toBe("COMPLETED");
     expect(deal?.completedAt).not.toBeNull();
+
+    const listings = await prisma.listing.findMany({
+      where: { id: { in: [sellerListing.id, buyerListing.id] } },
+    });
+    expect(listings.map((listing) => listing.status)).toEqual([
+      "EXCHANGED",
+      "EXCHANGED",
+    ]);
+  });
+
+  it("completes once when both parties confirm simultaneously", async () => {
+    const { buyer, seller, dealId } = await exchangeSetup();
+
+    const [first, second] = await Promise.all([
+      confirm(buyer.accessToken, dealId),
+      confirm(seller.accessToken, dealId),
+    ]);
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(
+      [first.body.data.completed, second.body.data.completed].filter(Boolean),
+    ).toHaveLength(1);
+
+    const deal = await prisma.deal.findUnique({ where: { id: dealId } });
+    expect(deal?.status).toBe("COMPLETED");
   });
 
   it("a repeat confirmation from the same party is a no-op", async () => {

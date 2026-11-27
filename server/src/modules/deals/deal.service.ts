@@ -314,7 +314,12 @@ export async function endDeal(
 
   assertTransition(deal.status, toStatus);
 
-  const allowedActor = actorFor(toStatus);
+  // An accepted but unpaid deal can be cancelled by either participant; no
+  // funds are held yet, and the listing is released by the repository.
+  const allowedActor =
+    deal.status === "ACCEPTED" && toStatus === "CANCELLED"
+      ? null
+      : actorFor(toStatus);
 
   if (allowedActor === "seller" && deal.sellerId !== userId) {
     throw new AppError("FORBIDDEN", 403, "Only the seller can do this");
@@ -335,6 +340,10 @@ export async function endDeal(
       409,
       "This deal can no longer be changed",
     );
+  }
+
+  if (toStatus === "CANCELLED") {
+    await invalidateCache("categories:v1");
   }
 
   await notify({

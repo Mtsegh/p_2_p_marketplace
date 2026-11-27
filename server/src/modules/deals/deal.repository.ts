@@ -2,6 +2,8 @@ import { Prisma } from "../../generated/prisma/client.js";
 import type { DealStatus } from "../../generated/prisma/enums.js";
 import { prisma } from "../../db/prisma.js";
 import type { ListDealsQuery } from "./deal.schemas.js";
+import { ALLOWED_TRANSITIONS } from "./deal-state-machine.js";
+import { finalizeDealListings } from "./listing-status.js";
 
 const DEAL_INCLUDE = {
   listing: { select: { title: true } },
@@ -192,9 +194,8 @@ export function acceptDeal(input: {
 }
 
 /**
- * Moves a deal to a terminal status (REJECTED or CANCELLED) with an audit
- * event. Only a PROPOSED deal may be rejected or cancelled; an ACCEPTED deal
- * is cancelled through the same path (release/refund rules come with payments).
+ * Moves a deal to a terminal status using the shared transition table. Cancelling
+ * an ACCEPTED deal also releases its reserved listings in the same transaction.
  */
 export function endDeal(input: {
   dealId: string;
@@ -203,11 +204,14 @@ export function endDeal(input: {
   note?: string;
 }) {
   return prisma.$transaction(async (tx) => {
+    // Lock the row before deciding whether the transition is still legal.
+    await tx.$queryRaw`SELECT id FROM deals WHERE id = ${input.dealId}::uuid FOR UPDATE`;
+
     const deal = await tx.deal.findUnique({
       where: { id: input.dealId },
     });
 
-    if (!deal || deal.status !== "PROPOSED") {
+    if (!deal || !ALLOWED_TRANSITIONS[deal.status].includes(input.toStatus)) {
       return null;
     }
 
@@ -215,6 +219,9 @@ export function endDeal(input: {
       where: { id: deal.id },
       data: { status: input.toStatus },
     });
+
+    // Cancelling an accepted deal releases every reserved listing.
+    await finalizeDealListings(tx, deal.id, "CANCELLED");
 
     await tx.dealHistory.create({
       data: {

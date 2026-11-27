@@ -3,6 +3,7 @@ import { logger } from "../../lib/logger.js";
 import {
   PutObjectCommand,
   DeleteObjectCommand,
+  HeadObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -54,6 +55,7 @@ export const s3Provider: StorageProvider = {
       url,
       fields: {},
       contentType: input.contentType,
+      sizeBytes: input.sizeBytes,
     };
   },
 
@@ -64,6 +66,21 @@ export const s3Provider: StorageProvider = {
       );
     } catch (error) {
       logger.warn({ err: error, key }, "failed to delete object from S3");
+    }
+  },
+
+  async getObjectMetadata(key) {
+    try {
+      const head = await s3Client.send(
+        new HeadObjectCommand({ Bucket: BUCKET, Key: key }),
+      );
+
+      return {
+        contentType: head.ContentType ?? "application/octet-stream",
+        sizeBytes: head.ContentLength ?? 0,
+      };
+    } catch {
+      return null;
     }
   },
 

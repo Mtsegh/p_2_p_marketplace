@@ -12,6 +12,8 @@ export interface PresignedUpload {
   fields: Record<string, string>;
   /** MIME type the client must send. */
   contentType: string;
+  /** Declared file size, carried through to the completion check. */
+  sizeBytes: number;
 }
 
 /**
@@ -55,6 +57,15 @@ export interface StorageProvider {
    * from a listing or the listing itself is deleted.
    */
   deleteObject(key: string): Promise<void>;
+
+  /**
+   * Returns metadata for an uploaded object, or null when the key is unknown.
+   * Used to verify that a completion request refers to a real server-issued
+   * upload rather than an arbitrary client-supplied key.
+   */
+  getObjectMetadata(
+    key: string,
+  ): Promise<{ contentType: string; sizeBytes: number } | null>;
 
   /**
    * Returns the public URL for an object key, used when building image records

@@ -3,6 +3,8 @@ import { AppError } from "../../lib/app-error.js";
 import { logger } from "../../lib/logger.js";
 import { notifyDealEvent } from "../notifications/deal-notifications.service.js";
 import { testPaymentProvider } from "../payments/payment.provider.js";
+import { finalizeDealListings } from "../deals/listing-status.js";
+import { invalidateCache } from "../../lib/cache.js";
 import type { ResolveDisputeInput } from "./dispute.schemas.js";
 
 const DISPUTE_INCLUDE = { evidence: true } as const;
@@ -91,6 +93,9 @@ export async function resolveDispute(
   input: ResolveDisputeInput,
 ) {
   const result = await prisma.$transaction(async (tx) => {
+    // Two admins resolving the same dispute must not both move the money.
+    await tx.$queryRaw`SELECT id FROM disputes WHERE id = ${disputeId}::uuid FOR UPDATE`;
+
     const dispute = await tx.dispute.findUnique({
       where: { id: disputeId },
       include: { deal: { include: { transactions: true } } },
@@ -121,7 +126,11 @@ export async function resolveDispute(
     const buyerAmount = net - sellerAmount;
 
     if (buyerAmount > 0) {
-      await testPaymentProvider.refund(txRow.providerPaymentId, buyerAmount);
+      await testPaymentProvider.refund(
+        txRow.providerPaymentId,
+        buyerAmount,
+        `dispute-refund:${disputeId}`,
+      );
       await tx.ledgerEntry.create({
         data: {
           transactionId: txRow.id,
@@ -134,7 +143,11 @@ export async function resolveDispute(
     }
 
     if (sellerAmount > 0) {
-      await testPaymentProvider.payout(txRow.providerPaymentId, sellerAmount);
+      await testPaymentProvider.payout(
+        txRow.providerPaymentId,
+        sellerAmount,
+        `dispute-payout:${disputeId}`,
+      );
       await tx.ledgerEntry.create({
         data: {
           transactionId: txRow.id,
@@ -172,8 +185,16 @@ export async function resolveDispute(
       },
     });
 
+    await finalizeDealListings(
+      tx,
+      deal.id,
+      input.resolution === "REFUND" ? "CANCELLED" : "COMPLETED",
+    );
+
     return updated;
   });
+
+  await invalidateCache("categories:v1");
 
   // Notify both sides.
   try {

@@ -172,6 +172,30 @@ describe("POST /api/v1/payments/checkout", () => {
 });
 
 describe("GET /api/v1/payments/transaction", () => {
+  it("refuses to restart checkout after the payment succeeded", async () => {
+    const { buyer, deal } = await paidDealSetup();
+
+    await auth(buyer.accessToken)(
+      request(app)
+        .post("/api/v1/payments/checkout")
+        .set("Origin", "http://localhost:3000")
+        .send({ dealId: deal.id }),
+    ).expect(201);
+
+    const tx = await prisma.transaction.findFirst({ where: { dealId: deal.id } });
+    const payload = webhookBody("evt_paid_checkout", tx!.providerPaymentId);
+    await postWebhook(payload, signWebhookBody(JSON.stringify(payload))).expect(200);
+
+    const response = await auth(buyer.accessToken)(
+      request(app)
+        .post("/api/v1/payments/checkout")
+        .set("Origin", "http://localhost:3000")
+        .send({ dealId: deal.id }),
+    ).expect(409);
+
+    expect(response.body.error.code).toBe("ALREADY_PAID");
+  });
+
   it("returns the transaction to a deal participant", async () => {
     const { buyer, deal } = await paidDealSetup();
     await auth(buyer.accessToken)(
@@ -223,6 +247,38 @@ describe("POST /api/v1/payments/webhook", () => {
     expect(
       await prisma.webhookEvent.count({
         where: { providerEventId: "evt_failed_replay" },
+      }),
+    ).toBe(1);
+  });
+
+  it("handles two concurrent success deliveries idempotently", async () => {
+    const { buyer, deal } = await paidDealSetup();
+    await auth(buyer.accessToken)(
+      request(app)
+        .post("/api/v1/payments/checkout")
+        .set("Origin", "http://localhost:3000")
+        .send({ dealId: deal.id }),
+    ).expect(201);
+
+    const transaction = await prisma.transaction.findFirst({
+      where: { dealId: deal.id },
+    });
+    const payload = webhookBody("evt_concurrent", transaction!.providerPaymentId);
+    const signature = signWebhookBody(JSON.stringify(payload));
+
+    const [first, second] = await Promise.all([
+      postWebhook(payload, signature),
+      postWebhook(payload, signature),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(
+      [first.body.data.changed, second.body.data.changed].filter(Boolean),
+    ).toHaveLength(1);
+    expect(
+      await prisma.webhookEvent.count({
+        where: { providerEventId: "evt_concurrent" },
       }),
     ).toBe(1);
   });
@@ -358,6 +414,11 @@ describe("escrow hold", () => {
     });
     expect(refund?.amountCents).toBe(tx.amountCents);
 
+    const listing = await prisma.listing.findUnique({
+      where: { id: deal.listingId },
+    });
+    expect(listing?.status).toBe("ACTIVE");
+
     // A second run must not double-refund or reprocess.
     const second = await request(app)
       .post("/api/v1/payments/escrow/process-expired")
@@ -369,6 +430,35 @@ describe("escrow hold", () => {
       where: { transactionId: tx.id, type: "REFUND" },
     });
     expect(refundCount).toBe(1);
+  });
+
+  it("processes concurrent escrow runs only once", async () => {
+    const { deal, tx } = await securedDeal();
+
+    await prisma.deal.update({
+      where: { id: deal.id },
+      data: { escrowExpiresAt: new Date(Date.now() - 1000) },
+    });
+
+    const [first, second] = await Promise.all([
+      request(app)
+        .post("/api/v1/payments/escrow/process-expired")
+        .set("x-cron-secret", env.CRON_SECRET),
+      request(app)
+        .post("/api/v1/payments/escrow/process-expired")
+        .set("x-cron-secret", env.CRON_SECRET),
+    ]);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(
+      await prisma.ledgerEntry.count({
+        where: {
+          transactionId: tx.id,
+          reference: `refund:${deal.id}`,
+        },
+      }),
+    ).toBe(1);
   });
 
   it("rejects the processor without the cron secret", async () => {

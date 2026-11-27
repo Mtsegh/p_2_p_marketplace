@@ -98,6 +98,29 @@ export async function moderateListing(
       throw new AppError("INVALID_STATUS", 409, "Only removed listings can be restored");
     }
 
+    // A removed listing can be part of a live deal (removal does not cancel
+    // deals). Never make it bookable again while that deal is in flight.
+    if (action === "restore") {
+      const liveDeal = await tx.deal.findFirst({
+        where: {
+          status: { in: ["ACCEPTED", "PAYMENT_PENDING", "DISPUTED"] },
+          OR: [
+            { listingId },
+            { offeredListings: { some: { listingId } } },
+          ],
+        },
+        select: { id: true },
+      });
+
+      if (liveDeal) {
+        throw new AppError(
+          "LISTING_IN_DEAL",
+          409,
+          "This listing is part of an active deal and cannot be restored",
+        );
+      }
+    }
+
     const before = { status: listing.status };
 
     await tx.listing.update({ where: { id: listingId }, data: { status } });

@@ -109,10 +109,47 @@ describe("handoff code", () => {
     expect(finalDeal?.completedAt).not.toBeNull();
     expect(finalDeal?.handoffCodeHash).toBeNull();
 
+    const listing = await prisma.listing.findUnique({
+      where: { id: deal.listingId },
+    });
+    expect(listing?.status).toBe("SOLD");
+
     const payout = await prisma.ledgerEntry.findFirst({
       where: { transactionId: tx.id, type: "PAYOUT" },
     });
     expect(payout?.amountCents).toBe(tx.amountCents - tx.feeCents);
+  });
+
+  it("does not release funds twice for simultaneous code submissions", async () => {
+    const { seller, buyer, deal } = await securedDeal();
+
+    const revealed = await auth(buyer.accessToken)(
+      request(app)
+        .post(`/api/v1/deals/${deal.id}/handoff/reveal`)
+        .set("Origin", "http://localhost:3000"),
+    ).expect(200);
+
+    const [first, second] = await Promise.all([
+      auth(seller.accessToken)(
+        request(app)
+          .post(`/api/v1/deals/${deal.id}/handoff/complete`)
+          .set("Origin", "http://localhost:3000")
+          .send({ code: revealed.body.data.code }),
+      ),
+      auth(seller.accessToken)(
+        request(app)
+          .post(`/api/v1/deals/${deal.id}/handoff/complete`)
+          .set("Origin", "http://localhost:3000")
+          .send({ code: revealed.body.data.code }),
+      ),
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual([200, 409]);
+    expect(
+      await prisma.ledgerEntry.count({
+        where: { reference: `payout:${deal.id}` },
+      }),
+    ).toBe(1);
   });
 
   it("rejects a wrong code and counts attempts", async () => {

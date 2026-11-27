@@ -137,6 +137,37 @@ describe("POST /api/v1/listings currency", () => {
   });
 });
 
+describe("PATCH /api/v1/listings/:listingId", () => {
+  it("does not let an owner write the listing status", async () => {
+    const user = await registerUser(app);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerifiedAt: new Date() },
+    });
+
+    const listing = await prisma.listing.create({
+      data: {
+        ownerId: user.id,
+        title: "My listing",
+        description: "A listing",
+        location: "Lagos",
+        status: "DRAFT",
+      },
+    });
+
+    await request(app)
+      .patch(`/api/v1/listings/${listing.id}`)
+      .set("Authorization", `Bearer ${user.accessToken}`)
+      .set("Origin", "http://localhost:3000")
+      .send({ status: "ACTIVE" })
+      .expect(422);
+
+    expect(
+      (await prisma.listing.findUnique({ where: { id: listing.id } }))?.status,
+    ).toBe("DRAFT");
+  });
+});
+
 describe("GET /api/v1/listings pagination", () => {
   it("does not skip a listing between pages", async () => {
     const user = await registerUser(app);
