@@ -32,7 +32,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
           className={cn(
-            "h-11 w-full rounded-md border bg-surface px-3 text-sm text-foreground",
+            "h-11 w-full rounded-md border bg-surface px-3 text-base text-foreground",
             error ? "border-danger" : "border-line",
             className,
           )}

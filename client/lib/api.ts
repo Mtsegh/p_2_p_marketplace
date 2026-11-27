@@ -65,9 +65,36 @@ function isErrorPayload(value: unknown): value is { error: ApiErrorPayload } {
  * httpOnly), always opts out of caching, and attaches the access token only
  * when one is held in memory.
  */
-export async function apiRequest<T>(
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Trades the httpOnly refresh cookie for a fresh in-memory access token.
+ * Concurrent 401s share one refresh so a rotating token is never spent twice.
+ */
+function refreshAccessToken(): Promise<boolean> {
+  refreshInFlight ??= (async () => {
+    try {
+      const response = await apiRequest<{ data: { accessToken: string } }>(
+        "/api/v1/auth/refresh",
+        { method: "POST" },
+      );
+      setAccessToken(response.data.accessToken);
+      return true;
+    } catch {
+      setAccessToken(null);
+      return false;
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+
+  return refreshInFlight;
+}
+
+async function apiRequestOnce<T>(
   path: string,
-  init: RequestInit = {},
+  init: RequestInit,
+  allowRefresh: boolean,
 ): Promise<T> {
   const headers = new Headers(init.headers);
 
@@ -87,6 +114,17 @@ export async function apiRequest<T>(
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
+    // The in-memory token expires after ~15 minutes. Refresh once and replay
+    // the original request so the UI does not fail until a manual reload.
+    if (
+      response.status === 401 &&
+      allowRefresh &&
+      !path.startsWith("/api/v1/auth/") &&
+      (await refreshAccessToken())
+    ) {
+      return apiRequestOnce<T>(path, init, false);
+    }
+
     throw new ApiError(
       response.status,
       isErrorPayload(payload)
@@ -99,6 +137,13 @@ export async function apiRequest<T>(
   }
 
   return payload as T;
+}
+
+export function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  return apiRequestOnce<T>(path, init, true);
 }
 
 /** JSON convenience wrapper; used by all write endpoints. */

@@ -157,6 +157,7 @@ export function BrowseExperience({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetRef = useRef<HTMLDialogElement>(null);
 
   const [draft, setDraft] = useState<BrowseFilters>(filters);
   const currentUrlRef = useRef(buildBrowseUrl(filters));
@@ -189,6 +190,24 @@ export function BrowseExperience({
 
     return () => clearTimeout(timer);
   }, [draft, router]);
+
+  useEffect(() => {
+    const sheet = sheetRef.current;
+
+    if (!sheet) return;
+
+    if (sheetOpen && !sheet.open) {
+      sheet.showModal();
+      document.body.style.overflow = "hidden";
+    } else if (!sheetOpen && sheet.open) {
+      sheet.close();
+      document.body.style.overflow = "";
+    }
+
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [sheetOpen]);
 
   function onChange(patch: Partial<BrowseFilters>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -307,25 +326,36 @@ export function BrowseExperience({
           </div>
         </aside>
 
-        {sheetOpen ? (
-          <div className="rounded-lg border border-line bg-surface p-5 lg:hidden">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-medium">Filters</h2>
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="text-xs text-muted underline underline-offset-2 hover:text-foreground"
-              >
-                Clear all
-              </button>
-            </div>
-            <FilterFields
-              draft={draft}
-              categories={categories}
-              onChange={onChange}
-            />
+        <dialog
+          ref={sheetRef}
+          aria-label="Filter listings"
+          onCancel={(event) => {
+            event.preventDefault();
+            setSheetOpen(false);
+          }}
+          className="m-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg border border-line bg-surface p-5 text-foreground"
+        >
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-medium">Filters</h2>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="text-xs text-muted underline underline-offset-2 hover:text-foreground"
+            >
+              Clear all
+            </button>
           </div>
-        ) : null}
+          <FilterFields
+            draft={draft}
+            categories={categories}
+            onChange={onChange}
+          />
+          <div className="sticky bottom-0 mt-5 border-t border-line bg-surface pt-4">
+            <Button className="w-full" onClick={() => setSheetOpen(false)}>
+              Show {initialPage.total} results
+            </Button>
+          </div>
+        </dialog>
 
         <div className="min-w-0">
           {chips.length > 0 ? (
@@ -347,7 +377,11 @@ export function BrowseExperience({
             </div>
           ) : null}
 
-          <BrowseGrid initialPage={initialPage} filters={filters} />
+          <BrowseGrid
+            initialPage={initialPage}
+            filters={filters}
+            onClearFilters={clearFilters}
+          />
         </div>
       </div>
     </div>

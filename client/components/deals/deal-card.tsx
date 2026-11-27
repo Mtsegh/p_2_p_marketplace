@@ -6,8 +6,8 @@ import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { friendlyError } from "@/lib/error-message";
 import {
   acceptDeal,
   cancelDeal,
@@ -62,11 +62,7 @@ export function DealCard({
       await action();
       onChanged();
     } catch (caught) {
-      setError(
-        caught instanceof ApiError
-          ? caught.message
-          : "Something went wrong. Try again.",
-      );
+      setError(friendlyError(caught));
     } finally {
       setBusy(false);
     }

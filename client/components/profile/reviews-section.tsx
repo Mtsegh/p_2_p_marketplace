@@ -29,7 +29,9 @@ export function ReviewsSection({ userId }: { userId: string }) {
         </h2>
         {stats.data && stats.data.reviewCount > 0 ? (
           <Badge tone="success">
-            ★ {stats.data.averageRating.toFixed(1)} ({stats.data.reviewCount})
+            <span aria-hidden="true">★</span>{" "}
+            <span className="sr-only">Average rating:</span>
+            {stats.data.averageRating.toFixed(1)} ({stats.data.reviewCount})
           </Badge>
         ) : null}
       </div>
@@ -49,9 +51,14 @@ export function ReviewsSection({ userId }: { userId: string }) {
             className="rounded-lg border border-line bg-surface p-4"
           >
             <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-warning">
-                {"★".repeat(review.rating)}
-                {"☆".repeat(5 - review.rating)}
+              <span
+                className="text-sm font-medium text-warning"
+                aria-label={`${review.rating} out of 5 stars`}
+              >
+                <span aria-hidden="true">
+                  {"★".repeat(review.rating)}
+                  {"☆".repeat(5 - review.rating)}
+                </span>
               </span>
               <time className="text-xs text-muted">
                 {new Date(review.createdAt).toLocaleDateString("en-US")}

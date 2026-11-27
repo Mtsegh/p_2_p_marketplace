@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useAuth } from "@/lib/auth";
 import { DealCard } from "@/components/deals/deal-card";
@@ -32,6 +32,11 @@ function DealsList({ role }: { role: DealRole }) {
           role === "buyer"
             ? "When you make an offer on a listing, it will appear here."
             : "When someone makes an offer on your listing, it will appear here."
+        }
+        action={
+          <ButtonLink href="/browse" variant="secondary">
+            Browse listings
+          </ButtonLink>
         }
       />
     );
@@ -76,6 +81,11 @@ export function DealsView() {
       <EmptyState
         title="Sign in to see your deals"
         description="Your offers and proposals live here once you are signed in."
+        action={
+          <ButtonLink href="/login" variant="secondary">
+            Sign in
+          </ButtonLink>
+        }
       />
     );
   }

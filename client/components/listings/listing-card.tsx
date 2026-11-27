@@ -37,6 +37,8 @@ export function ListingCard({ listing }: { listing: Listing }) {
           <img
             src={image.url}
             alt={listing.title}
+            loading="lazy"
+            decoding="async"
             className="size-full object-cover transition-transform group-hover:scale-105"
           />
         ) : (

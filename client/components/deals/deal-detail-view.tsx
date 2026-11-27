@@ -8,6 +8,7 @@ import {
   formatDealAmount,
 } from "@/lib/deals-api";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
 import { DealThread } from "@/components/deals/deal-thread";
 import { DealStepper } from "@/components/deals/deal-stepper";
 import { PaymentPanel } from "@/components/deals/payment-panel";
@@ -166,6 +167,11 @@ export function DealDetailView({ dealId }: { dealId: string }) {
       <EmptyState
         title="Sign in to see this deal"
         description="Only the buyer and seller of a deal can view its history."
+        action={
+          <ButtonLink href="/login" variant="secondary">
+            Sign in
+          </ButtonLink>
+        }
       />
     );
   }

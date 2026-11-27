@@ -4,6 +4,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { friendlyError } from "@/lib/error-message";
 import {
   filtersToQuery,
   filtersKey,
@@ -23,9 +24,11 @@ const PAGE_SIZE = 12;
 export function BrowseGrid({
   initialPage,
   filters,
+  onClearFilters,
 }: {
   initialPage: ListListingsResult;
   filters: BrowseFilters;
+  onClearFilters?: () => void;
 }) {
   const key = filtersKey(filters);
 
@@ -54,6 +57,13 @@ export function BrowseGrid({
       <EmptyState
         title="No listings found"
         description="Try changing or clearing your filters to see more items."
+        action={
+          onClearFilters ? (
+            <Button variant="secondary" onClick={onClearFilters}>
+              Clear filters
+            </Button>
+          ) : null
+        }
       />
     );
   }
@@ -74,9 +84,16 @@ export function BrowseGrid({
 
       {query.isError ? (
         <Alert tone="danger" title="Could not load more listings">
-          {query.error instanceof Error
-            ? query.error.message
-            : "Check your connection and try again."}
+          <div className="flex flex-wrap items-center gap-3">
+            <span>{friendlyError(query.error)}</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void query.refetch()}
+            >
+              Retry
+            </Button>
+          </div>
         </Alert>
       ) : null}
 

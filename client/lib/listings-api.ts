@@ -73,7 +73,6 @@ export interface UpdateListingInput {
   listingType?: ListingType;
   categoryId?: string;
   location?: string;
-  status?: ListingStatus;
 }
 
 export interface ListListingsQuery {

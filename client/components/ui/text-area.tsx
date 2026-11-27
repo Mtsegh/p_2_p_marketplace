@@ -35,7 +35,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
           className={cn(
-            "w-full resize-y rounded-md border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted",
+            "w-full resize-y rounded-md border bg-surface px-3 py-2 text-base text-foreground placeholder:text-muted",
             error ? "border-danger" : "border-line",
             className,
           )}

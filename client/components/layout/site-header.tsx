@@ -11,13 +11,20 @@ import { displayNameOf } from "@/lib/profile-display";
 import { PageContainer } from "./page-container";
 import { ThemeToggle } from "./theme-toggle";
 
-const navItems = [
-  { href: "/", label: "Home", exact: true },
+type NavItem = {
+  href: string;
+  label: string;
+  exact?: boolean;
+  adminOnly?: boolean;
+};
+
+// The brand link is home, so the primary nav stays at five items or fewer.
+const navItems: NavItem[] = [
   { href: "/browse", label: "Browse" },
   { href: "/sell", label: "Sell" },
   { href: "/deals", label: "Deals" },
   { href: "/profile", label: "Profile" },
-  { href: "/admin", label: "Admin" },
+  { href: "/admin", label: "Admin", adminOnly: true },
 ];
 
 function isActive(pathname: string, href: string, exact?: boolean): boolean {
@@ -82,6 +89,10 @@ function AccountNav() {
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const items = navItems.filter(
+    (item) => !item.adminOnly || user?.role === "ADMIN",
+  );
 
   return (
     <>
@@ -96,7 +107,7 @@ export function SiteHeader() {
 
           <nav aria-label="Main" className="hidden md:block">
             <ul className="flex items-center gap-1">
-              {navItems.map((item) => {
+              {items.map((item) => {
                 const active = isActive(pathname, item.href, item.exact);
 
                 return (

@@ -31,6 +31,16 @@ export function ListingGallery({
     if (count < 2) return;
 
     function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target?.isContentEditable === true;
+
+      // Never steal arrow keys from a form field on the same page.
+      if (typing) return;
+
       if (event.key === "ArrowLeft") {
         event.preventDefault();
         goTo(index - 1);
@@ -77,6 +87,7 @@ export function ListingGallery({
         <img
           src={current.url}
           alt={`${title} — image ${index + 1} of ${count}`}
+          decoding="async"
           className="size-full object-cover"
         />
         {count > 1 ? (
@@ -118,7 +129,13 @@ export function ListingGallery({
               }`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={image.url} alt="" className="size-full object-cover" />
+              <img
+                src={image.url}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-full object-cover"
+              />
             </button>
           ))}
         </div>

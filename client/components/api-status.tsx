@@ -106,8 +106,14 @@ export function ApiStatus() {
 
         {state.kind === "error" ? (
           <Alert tone="danger" title="The API is not responding">
-            Start the API from <code className="font-mono">server/</code> with{" "}
-            <code className="font-mono">npm run dev</code>, then check again.
+            {process.env.NODE_ENV === "production" ? (
+              "Please try again in a moment. If the problem continues, contact support."
+            ) : (
+              <>
+                Start the API from <code className="font-mono">server/</code> with{" "}
+                <code className="font-mono">npm run dev</code>, then check again.
+              </>
+            )}
           </Alert>
         ) : null}
 
