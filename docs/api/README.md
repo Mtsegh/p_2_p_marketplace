@@ -616,7 +616,9 @@ Public; no session required. `200` with `{ "data": { "listing": <ListingDto> } }
 ### `PATCH /api/v1/listings/:listingId`
 
 Requires `Authorization`, a trusted `Origin`, and ownership. Body: at least one
-of the fields above. `200` with the updated listing.
+of the fields above. `200` with the updated listing. The `status` field is
+client-writable nowhere: use `/publish` to activate a draft, and admin
+moderation to restore a removed listing.
 
 `403 FORBIDDEN` if not the owner. `409 LISTING_IN_DEAL` if the listing is part
 of an active deal.
@@ -746,11 +748,14 @@ truth for payment state.
 Requires `Authorization` and a trusted `Origin`; only the **buyer** of an
 `ACCEPTED` sale deal may call it. Body: `{ "dealId": "<uuid>" }`. `201` with
 `{ "data": { "checkoutUrl", "amountCents", "currency", "provider" } }`. Creates
-a `PENDING` transaction; retries reuse it (idempotent).
+a `PENDING` transaction; retries reuse it (idempotent). `409 ALREADY_PAID` or
+`409 TRANSACTION_REFUNDED` when the deal's transaction is already final; `403`
+for anyone other than the buyer.
 
 ### `GET /api/v1/payments/transaction?dealId=<uuid>`
 
-`200` with the latest `Transaction` for the deal, or `404` if none.
+`200` with the latest `Transaction` for the deal, or `404` if none and for any
+caller who is not one of the deal's two participants.
 
 ### `GET /api/v1/payments/transactions`
 
@@ -873,7 +878,10 @@ already has 10 images. `403` for a non-owner.
 
 Body: `{ "key": "<key returned by presign>" }`. `200` with
 `{ "data": { "image": <ListingImageDto> } }`. The image is appended at the next
-position. `409 IMAGE_LIMIT_REACHED` when the listing already has 10 images.
+position with the real content type and size from storage. The key must have
+been issued for this listing and refer to an uploaded object: `422
+INVALID_UPLOAD_KEY` for a foreign key and `409 UPLOAD_NOT_FOUND` for an unknown
+one. `409 IMAGE_LIMIT_REACHED` when the listing already has 10 images.
 
 #### `DELETE /api/v1/listings/:listingId/images/:imageId`
 
