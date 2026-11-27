@@ -21,7 +21,7 @@ const conditionLabels: Record<Listing["condition"], string> = {
  */
 export function ListingCard({ listing }: { listing: Listing }) {
   const image = primaryImage(listing.images);
-  const price = formatPrice(listing.priceCents);
+  const price = formatPrice(listing.priceCents, listing.currency);
 
   return (
     <Link

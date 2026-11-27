@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
@@ -42,6 +43,9 @@ export function DealCard({
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<
+    "accept" | "reject" | "cancel" | null
+  >(null);
 
   if (!user) {
     return null;
@@ -68,8 +72,32 @@ export function DealCard({
     }
   }
 
+  const actionLabels = {
+    accept: "Accept this offer",
+    reject: "Reject this offer",
+    cancel: "Cancel your offer",
+  } as const;
+
+  const consequences = {
+    accept: "The deal will be accepted and the listing reserved.",
+    reject: "The seller will be told that this offer was declined.",
+    cancel: "Your offer will be withdrawn and cannot be restored.",
+  } as const;
+
+  function confirmAction() {
+    if (!pendingAction) return;
+
+    const action = pendingAction;
+    setPendingAction(null);
+
+    if (action === "accept") void act(() => acceptDeal(deal.id));
+    else if (action === "reject") void act(() => rejectDeal(deal.id));
+    else void act(() => cancelDeal(deal.id));
+  }
+
   return (
-    <article className="rounded-lg border border-line bg-surface p-5">
+    <>
+      <article className="rounded-lg border border-line bg-surface p-5">
       {error ? <Alert tone="danger" title="Action failed">{error}</Alert> : null}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -92,7 +120,9 @@ export function DealCard({
           ) : null}
         </div>
         <div className="flex flex-col items-end gap-2">
-          <span className="font-semibold">{formatDealAmount(deal.amountCents)}</span>
+          <span className="font-semibold">
+            {formatDealAmount(deal.amountCents, deal.currency)}
+          </span>
           <Badge tone={STATUS_TONE[deal.status]}>
             {DEAL_STATUS_LABELS[deal.status]}
           </Badge>
@@ -107,7 +137,7 @@ export function DealCard({
                 size="sm"
                 loading={busy}
                 disabled={busy}
-                onClick={() => act(() => acceptDeal(deal.id))}
+                onClick={() => setPendingAction("accept")}
               >
                 Accept
               </Button>
@@ -116,7 +146,7 @@ export function DealCard({
                 variant="secondary"
                 loading={busy}
                 disabled={busy}
-                onClick={() => act(() => rejectDeal(deal.id))}
+                onClick={() => setPendingAction("reject")}
               >
                 Reject
               </Button>
@@ -128,7 +158,7 @@ export function DealCard({
               variant="secondary"
               loading={busy}
               disabled={busy}
-              onClick={() => act(() => cancelDeal(deal.id))}
+              onClick={() => setPendingAction("cancel")}
             >
               Cancel proposal
             </Button>
@@ -142,6 +172,31 @@ export function DealCard({
       >
         View history
       </Link>
-    </article>
+      </article>
+
+      <ConfirmDialog
+        open={pendingAction !== null}
+        title={pendingAction ? actionLabels[pendingAction] : ""}
+        confirmLabel={pendingAction ? actionLabels[pendingAction] : "Confirm"}
+        variant={pendingAction === "reject" || pendingAction === "cancel" ? "danger" : "primary"}
+        loading={busy}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={confirmAction}
+      >
+        <p>
+          Item: <strong>{deal.listingTitle}</strong>
+        </p>
+        <p>
+          Amount: {formatDealAmount(deal.amountCents, deal.currency)}
+        </p>
+        <p>
+          Other party:{" "}
+          {isBuyer ? deal.sellerDisplayName : deal.buyerDisplayName}
+        </p>
+        <p className="mt-2">
+          {pendingAction ? consequences[pendingAction] : ""}
+        </p>
+      </ConfirmDialog>
+    </>
   );
 }

@@ -5,7 +5,9 @@ import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -60,7 +62,10 @@ function UsersPanel() {
   });
 
   const users = query.data?.pages.flatMap((page) => page.users) ?? [];
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmUser, setConfirmUser] = useState<{
+    id: string;
+    status: "ACTIVE" | "SUSPENDED";
+  } | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -94,37 +99,18 @@ function UsersPanel() {
               <Badge tone={user.status === "ACTIVE" ? "success" : "warning"}>
                 {user.status}
               </Badge>
-              {confirmId === user.id ? (
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    loading={mutation.isPending}
-                    onClick={() => {
-                      mutation.mutate({ id: user.id, status: "SUSPENDED" });
-                      setConfirmId(null);
-                    }}
-                  >
-                    Confirm suspend
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirmId(null)}>
-                    Cancel
-                  </Button>
-                </div>
-              ) : user.status === "ACTIVE" ? (
-                <Button size="sm" variant="secondary" onClick={() => setConfirmId(user.id)}>
-                  Suspend
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  loading={mutation.isPending}
-                  onClick={() => mutation.mutate({ id: user.id, status: "ACTIVE" })}
-                >
-                  Reactivate
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant={user.status === "ACTIVE" ? "secondary" : "ghost"}
+                onClick={() =>
+                  setConfirmUser({
+                    id: user.id,
+                    status: user.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE",
+                  })
+                }
+              >
+                {user.status === "ACTIVE" ? "Suspend" : "Reactivate"}
+              </Button>
             </div>
           </li>
         ))}
@@ -141,6 +127,27 @@ function UsersPanel() {
           </Button>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmUser !== null}
+        title={
+          confirmUser?.status === "SUSPENDED"
+            ? "Suspend this user?"
+            : "Reactivate this user?"
+        }
+        confirmLabel={confirmUser?.status === "SUSPENDED" ? "Suspend" : "Reactivate"}
+        variant={confirmUser?.status === "SUSPENDED" ? "danger" : "primary"}
+        loading={mutation.isPending}
+        onCancel={() => setConfirmUser(null)}
+        onConfirm={() => {
+          if (confirmUser) mutation.mutate(confirmUser);
+          setConfirmUser(null);
+        }}
+      >
+        {confirmUser?.status === "SUSPENDED"
+          ? "All of this user's active sessions will end immediately and they cannot list, offer, or pay until reactivated."
+          : "This user will regain access to the marketplace."}
+      </ConfirmDialog>
     </div>
   );
 }
@@ -148,6 +155,12 @@ function UsersPanel() {
 function ListingsPanel() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<string>("");
+  const [confirmListing, setConfirmListing] = useState<{
+    id: string;
+    title: string;
+    action: "remove" | "restore";
+  } | null>(null);
+  const [reason, setReason] = useState("");
 
   const query = useInfiniteQuery({
     queryKey: ["admin", "listings", status],
@@ -158,8 +171,15 @@ function ListingsPanel() {
   });
 
   const mutation = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "remove" | "restore" }) =>
-      moderateListing(id, action),
+    mutationFn: ({
+      id,
+      action,
+      reason,
+    }: {
+      id: string;
+      action: "remove" | "restore";
+      reason?: string;
+    }) => moderateListing(id, action, reason),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "listings"] }),
   });
 
@@ -201,8 +221,13 @@ function ListingsPanel() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  loading={mutation.isPending}
-                  onClick={() => mutation.mutate({ id: listing.id, action: "restore" })}
+                  onClick={() =>
+                    setConfirmListing({
+                      id: listing.id,
+                      title: listing.title,
+                      action: "restore",
+                    })
+                  }
                 >
                   Restore
                 </Button>
@@ -210,8 +235,13 @@ function ListingsPanel() {
                 <Button
                   size="sm"
                   variant="danger"
-                  loading={mutation.isPending}
-                  onClick={() => mutation.mutate({ id: listing.id, action: "remove" })}
+                  onClick={() =>
+                    setConfirmListing({
+                      id: listing.id,
+                      title: listing.title,
+                      action: "remove",
+                    })
+                  }
                 >
                   Remove
                 </Button>
@@ -232,6 +262,50 @@ function ListingsPanel() {
           </Button>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmListing !== null}
+        title={
+          confirmListing?.action === "remove"
+            ? "Remove this listing?"
+            : "Restore this listing?"
+        }
+        confirmLabel={confirmListing?.action === "remove" ? "Remove" : "Restore"}
+        variant={confirmListing?.action === "remove" ? "danger" : "primary"}
+        loading={mutation.isPending}
+        confirmDisabled={reason.trim().length === 0}
+        onCancel={() => {
+          setConfirmListing(null);
+          setReason("");
+        }}
+        onConfirm={() => {
+          if (confirmListing) {
+            mutation.mutate({
+              id: confirmListing.id,
+              action: confirmListing.action,
+              reason: reason.trim() || undefined,
+            });
+          }
+          setConfirmListing(null);
+          setReason("");
+        }}
+      >
+        <p>
+          Listing: <strong>{confirmListing?.title}</strong>
+        </p>
+        <p className="mt-1">
+          {confirmListing?.action === "remove"
+            ? "The listing will be hidden from buyers. The owner cannot undo this."
+            : "The listing will become active again if it has no live deal."}
+        </p>
+        <TextArea
+          label="Reason for the audit log"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          rows={3}
+          hint="Required for every moderation action."
+        />
+      </ConfirmDialog>
     </div>
   );
 }
@@ -365,15 +439,21 @@ function DisputesPanel() {
   const queryClient = useQueryClient();
   const query = useQuery({ queryKey: ["admin", "disputes"], queryFn: fetchDisputes });
   const [selected, setSelected] = useState<Dispute | null>(null);
-  const [resolution, setResolution] = useState<"RELEASE" | "REFUND" | "SPLIT">("REFUND");
+  const [resolution, setResolution] = useState<
+    "RELEASE" | "REFUND" | "SPLIT" | null
+  >(null);
   const [note, setNote] = useState("");
+  const [confirmingResolution, setConfirmingResolution] = useState(false);
 
   const mutation = useMutation({
-    mutationFn: () => resolveDispute(selected!.id, resolution, note || undefined),
+    mutationFn: () =>
+      resolveDispute(selected!.id, resolution!, note || undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin", "disputes"] });
       setSelected(null);
       setNote("");
+      setResolution(null);
+      setConfirmingResolution(false);
     },
   });
 
@@ -415,12 +495,15 @@ function DisputesPanel() {
                 <div className="flex flex-col gap-2">
                   <select
                     aria-label="Resolution"
-                    value={resolution}
+                    value={resolution ?? ""}
                     onChange={(event) =>
-                      setResolution(event.target.value as typeof resolution)
+                      setResolution(
+                        (event.target.value || null) as typeof resolution,
+                      )
                     }
                     className="h-11 w-full rounded-md border border-line bg-surface px-3 text-sm"
                   >
+                    <option value="">Choose a resolution</option>
                     {(Object.keys(RESOLUTION_LABELS) as Array<keyof typeof RESOLUTION_LABELS>).map(
                       (key) => (
                         <option key={key} value={key}>
@@ -430,17 +513,20 @@ function DisputesPanel() {
                     )}
                   </select>
                   <TextField
-                    label="Note (optional)"
+                    label="Reason for the decision"
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
+                    hint="Required. Recorded in the audit log and shared with the parties."
                   />
                   <div className="flex gap-2">
                     <Button
                       size="sm"
                       variant="danger"
                       loading={mutation.isPending}
-                      disabled={mutation.isPending}
-                      onClick={() => mutation.mutate()}
+                      disabled={
+                        !resolution || note.trim() === "" || mutation.isPending
+                      }
+                      onClick={() => setConfirmingResolution(true)}
                     >
                       Resolve
                     </Button>
@@ -458,6 +544,32 @@ function DisputesPanel() {
           </li>
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirmingResolution}
+        title="Resolve this dispute?"
+        confirmLabel={
+          resolution ? RESOLUTION_LABELS[resolution] : "Resolve dispute"
+        }
+        variant="danger"
+        loading={mutation.isPending}
+        onCancel={() => setConfirmingResolution(false)}
+        onConfirm={() => mutation.mutate()}
+      >
+        <p>
+          Deal: <strong>{selected?.dealId}</strong>
+        </p>
+        <p className="mt-1">
+          Decision:{" "}
+          {resolution === "RELEASE"
+            ? "All secured funds are released to the seller."
+            : resolution === "REFUND"
+              ? "All secured funds are returned to the buyer."
+              : "Secured funds are split between buyer and seller."}
+        </p>
+        <p className="mt-1">Reason: {note}</p>
+        <p className="mt-2">This money movement cannot be undone.</p>
+      </ConfirmDialog>
     </div>
   );
 }
@@ -467,7 +579,8 @@ function ReportsPanel() {
   const query = useQuery({ queryKey: ["admin", "reports"], queryFn: fetchReports });
   const [selected, setSelected] = useState<Report | null>(null);
   const [note, setNote] = useState("");
-  const [suspend, setSuspend] = useState(true);
+  const [suspend, setSuspend] = useState(false);
+  const [confirmingReport, setConfirmingReport] = useState(false);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -480,6 +593,8 @@ function ReportsPanel() {
       queryClient.invalidateQueries({ queryKey: ["admin", "reports"] });
       setSelected(null);
       setNote("");
+      setSuspend(false);
+      setConfirmingReport(false);
     },
   });
 
@@ -531,22 +646,23 @@ function ReportsPanel() {
                       checked={suspend}
                       onChange={(event) => setSuspend(event.target.checked)}
                     />
-                    Take action on target
+                    Also suspend the reported user
                   </label>
                   <TextField
-                    label="Note (optional)"
+                    label="Reason for the decision"
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
+                    hint="Required when taking action. Recorded in the audit log."
                   />
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
                       variant="danger"
                       loading={mutation.isPending}
-                      disabled={mutation.isPending}
-                      onClick={() => mutation.mutate()}
+                      disabled={note.trim() === "" || mutation.isPending}
+                      onClick={() => setConfirmingReport(true)}
                     >
-                      Action
+                      Take action
                     </Button>
                     <Button
                       size="sm"
@@ -571,6 +687,26 @@ function ReportsPanel() {
           </li>
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirmingReport}
+        title="Take action on this report?"
+        confirmLabel="Take action"
+        variant="danger"
+        loading={mutation.isPending}
+        onCancel={() => setConfirmingReport(false)}
+        onConfirm={() => mutation.mutate()}
+      >
+        <p>
+          Target: {selected?.targetType} <strong>{selected?.targetId}</strong>
+        </p>
+        <p className="mt-1">
+          {suspend
+            ? "The reported content will be actioned and the user will be suspended."
+            : "The reported content will be actioned. The user will not be suspended."}
+        </p>
+        <p className="mt-1">Reason: {note}</p>
+      </ConfirmDialog>
     </div>
   );
 }

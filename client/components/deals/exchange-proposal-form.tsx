@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { Alert } from "@/components/ui/alert";
@@ -12,17 +12,18 @@ import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fetchMyListings, type Listing } from "@/lib/listings-api";
 import { createExchangeProposal } from "@/lib/deals-api";
+import {
+  isValidAmount,
+  toMinorUnits,
+  type Currency,
+} from "@/lib/money";
 
 const schema = z
   .object({
     offeredListingIds: z
       .array(z.string().uuid())
       .min(1, "Offer at least one of your listings"),
-    topUpCents: z
-      .number()
-      .int()
-      .min(0, "Top-up must be zero or more")
-      .optional(),
+    topUp: z.string().refine(isValidAmount, "Enter a valid top-up amount"),
   });
 
 type FormValues = z.infer<typeof schema>;
@@ -36,26 +37,31 @@ export function ExchangeProposalForm({
   listingId,
   ownerId,
   listingType,
+  currency,
 }: {
   listingId: string;
   ownerId: string;
   listingType: "SALE" | "EXCHANGE" | "BOTH";
+  currency: Currency;
 }) {
   const { user } = useAuth();
   const router = useRouter();
   const [mine, setMine] = useState<Listing[] | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const {
     register,
     handleSubmit,
+    setValue,
+    control,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { offeredListingIds: [], topUpCents: 0 },
+    defaultValues: { offeredListingIds: [], topUp: "" },
   });
+
+  const selected = useWatch({ control, name: "offeredListingIds" });
 
   if (!user || user.id === ownerId || listingType === "SALE") {
     return null;
@@ -72,9 +78,12 @@ export function ExchangeProposalForm({
   }
 
   function toggle(id: string) {
-    setSelected((current) =>
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
-    );
+    const next = selected.includes(id)
+      ? selected.filter((item) => item !== id)
+      : [...selected, id];
+
+    // Write into the form itself so the same value is validated and submitted.
+    setValue("offeredListingIds", next, { shouldValidate: true });
   }
 
   async function onSubmit(values: FormValues) {
@@ -84,8 +93,9 @@ export function ExchangeProposalForm({
     try {
       const deal = await createExchangeProposal({
         listingId,
-        offeredListingIds: selected,
-        topUpCents: values.topUpCents ?? 0,
+        offeredListingIds: values.offeredListingIds,
+        topUpCents:
+          values.topUp.trim() === "" ? 0 : toMinorUnits(values.topUp),
       });
       router.push(`/deals/${deal.id}`);
     } catch (caught) {
@@ -155,13 +165,14 @@ export function ExchangeProposalForm({
           )}
 
           <TextField
-            label="Cash top-up (cents, optional)"
+            label={`Cash top-up (${currency}, optional)`}
             type="number"
+            inputMode="decimal"
             min="0"
-            step="1"
-            placeholder="0"
-            error={errors.topUpCents?.message}
-            {...register("topUpCents")}
+            step="0.01"
+            placeholder="0.00"
+            error={errors.topUp?.message}
+            {...register("topUp")}
           />
 
           <Button

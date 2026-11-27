@@ -4,13 +4,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { TextArea } from "@/components/ui/text-area";
 import { TextField } from "@/components/ui/text-field";
 import { ApiError } from "@/lib/api";
-import { createListing, fetchListing } from "@/lib/listings-api";
+import { CURRENCIES, isValidAmount, toMinorUnits } from "@/lib/money";
+import {
+  createListing,
+  fetchListing,
+  publishListing,
+} from "@/lib/listings-api";
 import { ImageUpload } from "./image-upload";
 import { ImageGallery } from "./image-gallery";
 
@@ -40,11 +46,10 @@ const schema = z.object({
     .min(1, "Enter a description")
     .max(2000, "Use 2000 characters or fewer"),
   condition: z.enum(["NEW", "LIKE_NEW", "GOOD", "FAIR", "POOR"]),
-  priceCents: z
-    .number()
-    .int()
-    .min(0, "Price must be zero or more")
-    .optional(),
+  price: z
+    .string()
+    .refine(isValidAmount, "Enter a valid price, or leave it blank"),
+  currency: z.enum(["USD", "NGN"]),
   listingType: z.enum(["SALE", "EXCHANGE", "BOTH"]),
   categoryId: z.string().uuid("Select a valid category").optional(),
   location: z
@@ -64,11 +69,16 @@ type ListingImage = {
 
 export function CreateListingForm({
   categories,
+  categoriesError = false,
 }: {
   categories: { id: string; name: string; slug: string }[];
+  categoriesError?: boolean;
 }) {
+  const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [published, setPublished] = useState(false);
   const [listing, setListing] = useState<{ id: string } | null>(null);
   const [images, setImages] = useState<ListingImage[]>([]);
 
@@ -85,7 +95,8 @@ export function CreateListingForm({
       title: "",
       description: "",
       condition: "GOOD",
-      priceCents: undefined,
+      price: "",
+      currency: "USD",
       listingType: "BOTH",
       categoryId: undefined,
       location: "",
@@ -101,7 +112,9 @@ export function CreateListingForm({
         title: values.title,
         description: values.description,
         condition: values.condition,
-        priceCents: values.priceCents ?? null,
+        priceCents:
+          values.price.trim() === "" ? null : toMinorUnits(values.price),
+        currency: values.currency,
         listingType: values.listingType,
         categoryId: values.categoryId ?? undefined,
         location: values.location,
@@ -116,18 +129,18 @@ export function CreateListingForm({
 
       if (caught instanceof ApiError) {
         if (caught.code === "PRICE_REQUIRED") {
-          setError("priceCents", {
+          setError("price", {
             message: "A price is required when the listing can be sold",
           });
           return;
         }
 
         const fieldError = caught.details?.find(
-          (detail) => detail.field === "priceCents",
+          (detail) => detail.field === "price",
         );
 
         if (fieldError) {
-          setError("priceCents", { message: fieldError.issue });
+          setError("price", { message: fieldError.issue });
           return;
         }
 
@@ -169,13 +182,43 @@ export function CreateListingForm({
     }
   }
 
+  async function handlePublish() {
+    if (!listing) return;
+
+    setFormError(null);
+    setPublishing(true);
+
+    try {
+      await publishListing(listing.id);
+      setPublished(true);
+    } catch (caught) {
+      setFormError(
+        caught instanceof ApiError
+          ? caught.message
+          : "Something went wrong. Check your connection and try again.",
+      );
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   if (listing) {
     return (
       <div className="flex flex-col gap-5">
-        <Alert tone="success" title="Draft listing created">
-          Your listing has been created as a draft. Add photos, then publish
-          when you&apos;re ready.
+        <Alert
+          tone="success"
+          title={published ? "Listing published" : "Draft listing created"}
+        >
+          {published
+            ? "Your listing is now visible to buyers."
+            : "Add photos, then publish when you're ready."}
         </Alert>
+
+        {formError ? (
+          <Alert tone="danger" title="Could not publish the listing">
+            {formError}
+          </Alert>
+        ) : null}
 
         <section className="rounded-lg border border-line bg-surface p-6">
           <h3 className="text-lg font-semibold">Listing photos</h3>
@@ -196,8 +239,26 @@ export function CreateListingForm({
           </div>
         </section>
 
-        <div className="flex gap-3">
-          <Button variant="secondary" onClick={() => setListing(null)}>
+        <div className="flex flex-wrap gap-3">
+          {!published ? (
+            <Button
+              onClick={handlePublish}
+              loading={publishing}
+              disabled={publishing}
+            >
+              Publish listing
+            </Button>
+          ) : (
+            <>
+              <ButtonLink href={`/listings/${listing.id}`} variant="secondary">
+                View listing
+              </ButtonLink>
+              <ButtonLink href="/browse" variant="secondary">
+                Browse listings
+              </ButtonLink>
+            </>
+          )}
+          <Button variant="ghost" onClick={() => setListing(null)}>
             Create another listing
           </Button>
         </div>
@@ -258,16 +319,44 @@ export function CreateListingForm({
         </Select>
       </div>
 
-      <TextField
-        label="Price (cents)"
-        type="number"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="0"
-        hint="Whole cents, e.g. 45000 for $450.00. Required when the listing can be sold."
-        error={errors.priceCents?.message}
-        {...register("priceCents")}
-      />
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+        <TextField
+          label="Price"
+          type="number"
+          inputMode="decimal"
+          autoComplete="off"
+          min="0"
+          step="0.01"
+          placeholder="450.00"
+          hint="Leave blank for an exchange-only listing."
+          error={errors.price?.message}
+          {...register("price")}
+        />
+        <Select
+          label="Currency"
+          error={errors.currency?.message}
+          {...register("currency")}
+        >
+          {CURRENCIES.map((currency) => (
+            <option key={currency.value} value={currency.value}>
+              {currency.label}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      {categoriesError ? (
+        <Alert tone="warning" title="Categories are unavailable">
+          You can still create a listing without a category.{" "}
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="underline underline-offset-2"
+          >
+            Retry loading categories
+          </button>
+        </Alert>
+      ) : null}
 
       <Select
         label="Category (optional)"

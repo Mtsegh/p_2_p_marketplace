@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { TextField } from "@/components/ui/text-field";
 import { ApiError } from "@/lib/api";
 import { completeHandoff, revealHandoffCode } from "@/lib/deals-api";
+import { formatMoney, type Currency } from "@/lib/money";
 
 /**
  * Handoff panel on the deal detail page. The buyer reveals a one-time code;
@@ -17,20 +19,34 @@ export function HandoffPanel({
   dealId,
   isBuyer,
   dealStatus,
+  listingTitle,
+  amountCents,
+  currency,
+  counterpartyName,
 }: {
   dealId: string;
   isBuyer: boolean;
   dealStatus: string;
+  listingTitle: string;
+  amountCents: number | null;
+  currency: Currency;
+  counterpartyName: string;
 }) {
   const queryClient = useQueryClient();
   const [code, setCode] = useState("");
-  const [revealed, setRevealed] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<{
+    code: string;
+    expiresAt: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reveal = useMutation({
     mutationFn: () => revealHandoffCode(dealId),
     onSuccess: (result) => {
-      setRevealed(result.code);
+      setRevealed(result);
+      setCopied(false);
       setError(null);
     },
     onError: (caught) =>
@@ -43,6 +59,7 @@ export function HandoffPanel({
     mutationFn: () => completeHandoff(dealId, code),
     onSuccess: () => {
       setError(null);
+      setConfirming(false);
       queryClient.invalidateQueries({ queryKey: ["deal", dealId] });
     },
     onError: (caught) =>
@@ -53,12 +70,24 @@ export function HandoffPanel({
       ),
   });
 
+  async function copyCode() {
+    if (!revealed) return;
+
+    try {
+      await navigator.clipboard.writeText(revealed.code.replace(/\s/g, ""));
+      setCopied(true);
+    } catch {
+      setError("Could not copy the code. Select and copy it manually.");
+    }
+  }
+
   if (dealStatus !== "PAYMENT_PENDING") {
     return null;
   }
 
   return (
-    <section className="rounded-lg border border-line bg-surface p-6">
+    <>
+      <section className="rounded-lg border border-line bg-surface p-6">
       <h2 className="text-lg font-semibold">Handoff</h2>
       <p className="mt-1 text-sm text-muted">
         {isBuyer
@@ -78,11 +107,23 @@ export function HandoffPanel({
             <div className="rounded-md border border-line bg-surface-raised p-4 text-center">
               <p className="text-xs text-muted">Your one-time code</p>
               <p className="mt-1 font-mono text-3xl font-semibold tracking-widest">
-                {revealed}
+                {revealed.code}
               </p>
-              <p className="mt-2 text-xs text-warning">
+              <p className="mt-2 text-xs text-muted">
+                Expires {new Date(revealed.expiresAt).toLocaleString("en-US")}
+              </p>
+              <p className="mt-1 text-xs text-warning">
                 Keep this private until you have inspected the item.
               </p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                onClick={copyCode}
+              >
+                {copied ? "Copied" : "Copy code"}
+              </Button>
             </div>
           ) : null}
           <Button
@@ -99,13 +140,15 @@ export function HandoffPanel({
           className="mt-4 flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (code.trim()) complete.mutate();
+            if (code.trim()) setConfirming(true);
           }}
         >
           <TextField
             label="Handoff code"
             placeholder="482 915"
             inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9 ]*"
             maxLength={7}
             value={code}
             onChange={(event) => setCode(event.target.value)}
@@ -121,6 +164,32 @@ export function HandoffPanel({
           </div>
         </form>
       )}
-    </section>
+      </section>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Complete this deal?"
+        confirmLabel="Complete deal"
+        variant="danger"
+        loading={complete.isPending}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => complete.mutate()}
+      >
+        <p>
+          Item: <strong>{listingTitle}</strong>
+        </p>
+        <p>
+          Amount:{" "}
+          {amountCents === null
+            ? "Exchange"
+            : formatMoney(amountCents, currency)}
+        </p>
+        <p>Other party: {counterpartyName}</p>
+        <p className="mt-2">
+          The handoff code will be spent and secured funds will be released to
+          the seller. This cannot be undone.
+        </p>
+      </ConfirmDialog>
+    </>
   );
 }

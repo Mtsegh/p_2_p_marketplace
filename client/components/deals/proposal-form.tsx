@@ -11,13 +11,18 @@ import { TextField } from "@/components/ui/text-field";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { createProposal } from "@/lib/deals-api";
+import { fromMinorUnits, toMinorUnits, type Currency } from "@/lib/money";
 
 const schema = z.object({
-  amountCents: z
-    .number()
-    .int()
-    .min(1, "Enter an offer amount in cents")
-    .max(10_000_000_00, "Offer is too high"),
+  amount: z
+    .string()
+    .refine(
+      (value) => {
+        const cents = toMinorUnits(value);
+        return Number.isFinite(cents) && cents >= 1 && cents <= 10_000_000_00;
+      },
+      "Enter a valid offer amount",
+    ),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -32,11 +37,13 @@ export function ProposalForm({
   ownerId,
   listingType,
   askCents,
+  currency,
 }: {
   listingId: string;
   ownerId: string;
   listingType: "SALE" | "EXCHANGE" | "BOTH";
   askCents: number | null;
+  currency: Currency;
 }) {
   const { user } = useAuth();
   const router = useRouter();
@@ -50,7 +57,7 @@ export function ProposalForm({
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      amountCents: askCents ?? undefined,
+      amount: askCents === null ? "" : fromMinorUnits(askCents),
     },
   });
 
@@ -65,7 +72,7 @@ export function ProposalForm({
     try {
       const deal = await createProposal({
         listingId,
-        amountCents: values.amountCents,
+        amountCents: toMinorUnits(values.amount),
       });
       router.push(`/deals/${deal.id}`);
     } catch (caught) {
@@ -99,15 +106,15 @@ export function ProposalForm({
         </Alert>
       ) : null}
       <TextField
-        label="Your offer (cents)"
+        label={`Your offer (${currency})`}
         type="number"
-        inputMode="numeric"
-        min="1"
-        step="1"
-        placeholder="9000"
-        hint="The amount you are offering, in whole cents."
-        error={errors.amountCents?.message}
-        {...register("amountCents")}
+        inputMode="decimal"
+        min="0.01"
+        step="0.01"
+        placeholder={askCents === null ? "450.00" : fromMinorUnits(askCents)}
+        hint={`The amount you are offering, in ${currency}.`}
+        error={errors.amount?.message}
+        {...register("amount")}
       />
       <Button type="submit" size="lg" loading={submitting} disabled={submitting}>
         Make an offer

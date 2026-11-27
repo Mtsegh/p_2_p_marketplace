@@ -11,6 +11,7 @@ import {
   formatMoney,
   type TransactionStatus,
 } from "@/lib/payments-api";
+import { isCurrency, type Currency } from "@/lib/money";
 
 const STATUS_TONE: Record<TransactionStatus, "warning" | "success" | "danger" | "neutral"> = {
   PENDING: "warning",
@@ -29,6 +30,7 @@ export function PaymentPanel({
   dealStatus,
   isSale,
   amountCents,
+  currency,
   escrowExpiresAt,
 }: {
   dealId: string;
@@ -36,6 +38,7 @@ export function PaymentPanel({
   dealStatus: string;
   isSale: boolean;
   amountCents: number | null;
+  currency: Currency;
   escrowExpiresAt: string | null;
 }) {
   const queryClient = useQueryClient();
@@ -48,8 +51,10 @@ export function PaymentPanel({
 
   const checkout = useMutation({
     mutationFn: () => createCheckout(dealId),
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["transaction", dealId] });
+      // Hosted checkout is the only way to pay: the URL must actually be used.
+      window.location.assign(result.checkoutUrl);
     },
   });
 
@@ -65,7 +70,7 @@ export function PaymentPanel({
       <section className="rounded-lg border border-success/30 bg-success/5 p-6">
         <h2 className="text-lg font-semibold">Funds secured</h2>
         <p className="mt-2 text-sm text-muted">
-          {formatMoney(amountCents)} is held safely by the marketplace. The
+          {formatMoney(amountCents, currency)} is held safely by the marketplace. The
           seller can proceed with the handoff.
         </p>
         <p className="mt-1 text-xs text-muted">
@@ -89,7 +94,12 @@ export function PaymentPanel({
         <h2 className="text-lg font-semibold">Payment</h2>
         <div className="mt-3 flex items-center gap-3">
           <Badge tone={STATUS_TONE[tx.status]}>{tx.status}</Badge>
-          <span className="text-sm text-muted">{formatMoney(tx.amountCents, tx.currency)}</span>
+          <span className="text-sm text-muted">
+            {formatMoney(
+              tx.amountCents,
+              isCurrency(tx.currency) ? tx.currency : currency,
+            )}
+          </span>
         </div>
         {tx.status === "PENDING" ? (
           <p className="mt-2 text-sm text-muted">
@@ -108,7 +118,7 @@ export function PaymentPanel({
     <section className="rounded-lg border border-line bg-surface p-6">
       <h2 className="text-lg font-semibold">Payment</h2>
       <p className="mt-1 text-sm text-muted">
-        Pay {formatMoney(amountCents)} to secure this deal.
+        Pay {formatMoney(amountCents, currency)} to secure this deal.
       </p>
       {checkout.isError ? (
         <Alert tone="danger" title="Could not start checkout">
@@ -123,7 +133,7 @@ export function PaymentPanel({
           loading={checkout.isPending}
           disabled={checkout.isPending}
         >
-          Pay {formatMoney(amountCents)}
+          Pay {formatMoney(amountCents, currency)}
         </Button>
       </div>
     </section>

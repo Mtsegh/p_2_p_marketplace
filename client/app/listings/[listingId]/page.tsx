@@ -121,7 +121,7 @@ export default async function ListingDetailPage({ params }: PageProps) {
   const listing = await loadListing(listingId);
   const seller = await loadSeller(listing.ownerId);
 
-  const price = formatPrice(listing.priceCents);
+  const price = formatPrice(listing.priceCents, listing.currency);
 
   return (
     <PageContainer className="py-10 sm:py-14">
@@ -154,11 +154,13 @@ export default async function ListingDetailPage({ params }: PageProps) {
               ownerId={listing.ownerId}
               listingType={listing.listingType}
               askCents={listing.priceCents}
+              currency={listing.currency}
             />
             <ExchangeProposalForm
               listingId={listing.id}
               ownerId={listing.ownerId}
               listingType={listing.listingType}
+              currency={listing.currency}
             />
           </div>
 

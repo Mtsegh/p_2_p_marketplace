@@ -9,6 +9,7 @@ import {
 } from "@/lib/deals-api";
 import { Badge } from "@/components/ui/badge";
 import { DealThread } from "@/components/deals/deal-thread";
+import { DealStepper } from "@/components/deals/deal-stepper";
 import { PaymentPanel } from "@/components/deals/payment-panel";
 import { HandoffPanel } from "@/components/deals/handoff-panel";
 import { ExchangeConfirmPanel } from "@/components/deals/exchange-confirm-panel";
@@ -57,7 +58,7 @@ function DealDetail({ dealId, userId }: { dealId: string; userId: string }) {
           </div>
           <div className="flex flex-col items-end gap-2">
             <span className="text-lg font-semibold">
-              {formatDealAmount(deal.amountCents)}
+              {formatDealAmount(deal.amountCents, deal.currency)}
             </span>
             <Badge tone="neutral">{DEAL_STATUS_LABELS[deal.status]}</Badge>
           </div>
@@ -68,6 +69,12 @@ function DealDetail({ dealId, userId }: { dealId: string; userId: string }) {
         >
           View listing
         </Link>
+
+        <DealStepper
+          status={deal.status}
+          isBuyer={deal.buyerId === userId}
+          type={deal.type}
+        />
       </section>
 
       <section aria-labelledby="history-heading">
@@ -108,6 +115,7 @@ function DealDetail({ dealId, userId }: { dealId: string; userId: string }) {
         dealStatus={deal.status}
         isSale={deal.type === "SALE"}
         amountCents={deal.amountCents}
+        currency={deal.currency}
         escrowExpiresAt={deal.escrowExpiresAt}
       />
 
@@ -124,6 +132,14 @@ function DealDetail({ dealId, userId }: { dealId: string; userId: string }) {
           dealId={deal.id}
           isBuyer={deal.buyerId === userId}
           dealStatus={deal.status}
+          listingTitle={deal.listingTitle}
+          amountCents={deal.amountCents}
+          currency={deal.currency}
+          counterpartyName={
+            deal.buyerId === userId
+              ? deal.sellerDisplayName
+              : deal.buyerDisplayName
+          }
         />
       )}
 

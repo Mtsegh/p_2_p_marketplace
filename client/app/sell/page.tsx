@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { PageContainer } from "@/components/layout/page-container";
-import { EmptyState } from "@/components/ui/empty-state";
-import { ButtonLink } from "@/components/ui/button";
 import { CreateListingForm } from "@/components/listings/create-listing-form";
 import { fetchCategories } from "@/lib/listings-api";
 
@@ -11,11 +9,13 @@ export const metadata: Metadata = {
 
 export default async function SellPage() {
   let categories: { id: string; name: string; slug: string }[] = [];
+  let categoriesError = false;
 
   try {
     categories = await fetchCategories();
   } catch {
     // Categories are optional; the form still works without them.
+    categoriesError = true;
   }
 
   return (
@@ -27,19 +27,10 @@ export default async function SellPage() {
         Turn something you no longer need into cash or a swap.
       </p>
       <div className="mt-8 max-w-xl">
-        {categories.length > 0 ? (
-          <CreateListingForm categories={categories} />
-        ) : (
-          <EmptyState
-            title="Categories not available"
-            description="Could not load categories right now. You can still create a listing without a category."
-            action={
-              <ButtonLink href="/browse" variant="secondary">
-                Browse listings
-              </ButtonLink>
-            }
-          />
-        )}
+        <CreateListingForm
+          categories={categories}
+          categoriesError={categoriesError}
+        />
       </div>
     </PageContainer>
   );
