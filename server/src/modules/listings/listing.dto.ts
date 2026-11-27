@@ -27,6 +27,7 @@ export interface ListingDto {
   description: string;
   condition: ListingCondition;
   priceCents: number | null;
+  currency: string;
   listingType: ListingType;
   status: ListingStatus;
   location: string;
@@ -79,6 +80,7 @@ export function toListingDto(listing: ListingWithRelations): ListingDto {
     description: listing.description,
     condition: listing.condition,
     priceCents: listing.priceCents,
+    currency: listing.currency,
     listingType: listing.listingType,
     status: listing.status,
     location: listing.location,

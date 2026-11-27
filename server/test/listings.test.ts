@@ -96,6 +96,47 @@ describe("GET /api/v1/listings", () => {
   });
 });
 
+describe("POST /api/v1/listings currency", () => {
+  it("defaults to USD, accepts NGN, and rejects unsupported currencies", async () => {
+    const user = await registerUser(app);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerifiedAt: new Date() },
+    });
+
+    const input = {
+      title: "Priced item",
+      description: "A listing with an explicit currency",
+      location: "Lagos",
+      listingType: "SALE",
+      priceCents: 45000,
+    };
+
+    const usd = await request(app)
+      .post("/api/v1/listings")
+      .set("Authorization", `Bearer ${user.accessToken}`)
+      .set("Origin", "http://localhost:3000")
+      .send(input)
+      .expect(201);
+    expect(usd.body.data.listing.currency).toBe("USD");
+
+    const ngn = await request(app)
+      .post("/api/v1/listings")
+      .set("Authorization", `Bearer ${user.accessToken}`)
+      .set("Origin", "http://localhost:3000")
+      .send({ ...input, currency: "NGN", priceCents: 45_000_000 })
+      .expect(201);
+    expect(ngn.body.data.listing.currency).toBe("NGN");
+
+    await request(app)
+      .post("/api/v1/listings")
+      .set("Authorization", `Bearer ${user.accessToken}`)
+      .set("Origin", "http://localhost:3000")
+      .send({ ...input, currency: "EUR" })
+      .expect(422);
+  });
+});
+
 describe("GET /api/v1/listings pagination", () => {
   it("does not skip a listing between pages", async () => {
     const user = await registerUser(app);

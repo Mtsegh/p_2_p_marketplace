@@ -41,6 +41,9 @@ const priceCents = z
 
 const categoryId = z.string().uuid("Category id must be a UUID").optional();
 
+/** ISO 4217 currencies supported for listing prices and deal amounts. */
+const currency = z.enum(["USD", "NGN"]);
+
 export const createListingSchema = z
   .object({
     title,
@@ -49,6 +52,7 @@ export const createListingSchema = z
       .enum(["NEW", "LIKE_NEW", "GOOD", "FAIR", "POOR"])
       .default("GOOD"),
     priceCents: priceCents.optional(),
+    currency: currency.default("USD"),
     listingType: z
       .enum(["SALE", "EXCHANGE", "BOTH"])
       .default("BOTH"),
@@ -65,6 +69,7 @@ export const updateListingSchema = z
       .enum(["NEW", "LIKE_NEW", "GOOD", "FAIR", "POOR"])
       .optional(),
     priceCents: priceCents.optional(),
+    currency: currency.optional(),
     listingType: z.enum(["SALE", "EXCHANGE", "BOTH"]).optional(),
     categoryId,
     location: location.optional(),

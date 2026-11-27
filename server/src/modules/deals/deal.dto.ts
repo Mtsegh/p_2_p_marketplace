@@ -25,6 +25,7 @@ export interface DealDto {
   sellerDisplayName: string;
   type: DealType;
   amountCents: number | null;
+  currency: string;
   status: DealStatus;
   escrowExpiresAt: string | null;
   buyerConfirmedAt: string | null;
@@ -60,6 +61,7 @@ export function toDealDto(deal: DealWithRelations): DealDto {
     sellerDisplayName: deal.seller.profile?.displayName ?? "Marketplace member",
     type: deal.type,
     amountCents: deal.amountCents,
+    currency: deal.currency,
     status: deal.status,
     escrowExpiresAt: deal.escrowExpiresAt?.toISOString() ?? null,
     buyerConfirmedAt: deal.buyerConfirmedAt?.toISOString() ?? null,

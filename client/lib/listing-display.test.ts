@@ -13,6 +13,11 @@ describe("formatPrice", () => {
     expect(formatPrice(0)).toBe("$0.00");
   });
 
+  it("uses the listing's own currency", () => {
+    expect(formatPrice(45_000_000, "NGN")).toContain("₦450,000.00");
+    expect(formatPrice(45000, "USD")).toBe("$450.00");
+  });
+
   it("returns null for exchange-only listings", () => {
     expect(formatPrice(null)).toBeNull();
   });

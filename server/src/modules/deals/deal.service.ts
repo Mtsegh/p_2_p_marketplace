@@ -48,7 +48,14 @@ async function validateProposer(
 
   const listing = await prisma.listing.findUnique({
     where: { id: listingId },
-    select: { id: true, ownerId: true, status: true, listingType: true, title: true },
+    select: {
+      id: true,
+      ownerId: true,
+      status: true,
+      listingType: true,
+      title: true,
+      currency: true,
+    },
   });
 
   if (!listing) {
@@ -119,6 +126,7 @@ export async function createProposal(buyerId: string, input: CreateProposalInput
       buyerId,
       sellerId: listing.ownerId,
       amountCents: input.amountCents,
+      currency: listing.currency,
     });
 
     await notify({
@@ -186,6 +194,7 @@ export async function createExchangeProposal(
       buyerId,
       sellerId: listing.ownerId,
       topUpCents: input.topUpCents ?? null,
+      currency: listing.currency,
       offeredListingIds: input.offeredListingIds,
     });
 

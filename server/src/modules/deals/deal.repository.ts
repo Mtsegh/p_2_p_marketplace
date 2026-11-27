@@ -33,6 +33,7 @@ export function createProposal(input: {
   buyerId: string;
   sellerId: string;
   amountCents: number;
+  currency: string;
 }) {
   return prisma.$transaction(async (tx) => {
     const deal = await tx.deal.create({
@@ -64,6 +65,7 @@ export function createExchangeProposal(input: {
   buyerId: string;
   sellerId: string;
   topUpCents: number | null;
+  currency: string;
   offeredListingIds: string[];
 }) {
   return prisma.$transaction(async (tx) => {
@@ -74,6 +76,7 @@ export function createExchangeProposal(input: {
         sellerId: input.sellerId,
         type: "EXCHANGE",
         amountCents: input.topUpCents,
+        currency: input.currency,
         status: "PROPOSED",
         history: {
           create: {

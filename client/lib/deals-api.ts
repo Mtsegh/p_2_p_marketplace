@@ -1,4 +1,5 @@
 import { apiRequest, apiRequestJson } from "./api";
+import { formatMoney, type Currency } from "./money";
 
 export type DealStatus =
   | "PROPOSED"
@@ -49,6 +50,7 @@ export interface Deal {
   sellerDisplayName: string;
   type: DealType;
   amountCents: number | null;
+  currency: "USD" | "NGN";
   status: DealStatus;
   escrowExpiresAt: string | null;
   buyerConfirmedAt: string | null;
@@ -217,13 +219,13 @@ export const DEAL_STATUS_LABELS: Record<DealStatus, string> = {
   RESOLVED: "Resolved",
 };
 
-export function formatDealAmount(cents: number | null): string {
+export function formatDealAmount(
+  cents: number | null,
+  currency: Currency = "USD",
+): string {
   if (cents === null) {
     return "Exchange";
   }
 
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(cents / 100);
+  return formatMoney(cents, currency);
 }

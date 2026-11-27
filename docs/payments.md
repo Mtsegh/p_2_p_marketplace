@@ -2,9 +2,10 @@
 
 ## Money
 
-All monetary amounts are integers in the smallest currency unit (cents), with
-an explicit three-letter currency code. No floating-point values are used for
-money anywhere in the API or database.
+All monetary amounts are integers in the smallest currency unit (US cents or
+Nigerian kobo), with an explicit three-letter currency code. The listing sets
+the currency (`USD` by default, or `NGN`); proposals and transactions inherit it.
+No floating-point values are used for money anywhere in the API or database.
 
 ## Provider boundary
 

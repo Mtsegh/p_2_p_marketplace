@@ -1,20 +1,20 @@
 import type { ListingCondition, ListingType } from "./listings-api";
+import { formatMoney, type Currency } from "./money";
 
 /**
  * Presentation helpers shared by the browse grid and the listing detail page.
- * Amounts are stored as integer cents; there is no currency field on a listing
- * yet, so the marketplace currently prices everything in USD.
+ * Amounts are stored as integer minor units with the listing's own currency.
  */
 
-export function formatPrice(cents: number | null): string | null {
+export function formatPrice(
+  cents: number | null,
+  currency: Currency = "USD",
+): string | null {
   if (cents === null) {
     return null;
   }
 
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(cents / 100);
+  return formatMoney(cents, currency);
 }
 
 /** Sale, Swap, or Sale or Swap — a single consistent label everywhere. */

@@ -168,6 +168,8 @@ model Deal {
   sellerId   String     @map("seller_id") @db.Uuid
   type       DealType   @default(SALE) @map("type")
   amountCents Int?      @map("amount_cents") // Offer price; null for exchange-only
+  /// ISO 4217 currency for amountCents, inherited from the listing.
+  currency   String     @default("USD") @map("currency") @db.VarChar(3)
   status     DealStatus @default(PROPOSED) @map("status")
   /// When secured funds are automatically refunded if handoff never happens.
   escrowExpiresAt DateTime? @map("escrow_expires_at") @db.Timestamptz(3)
@@ -523,6 +525,8 @@ model Listing {
   description String        @map("description") @db.Text
   condition   ListingCondition @default(GOOD) @map("condition")
   priceCents  Int?          @map("price_cents") // Nullable: exchange-only listings have no price
+  /// ISO 4217 currency for priceCents. Display and payment formatting use this.
+  currency    String        @default("USD") @map("currency") @db.VarChar(3)
   listingType ListingType   @default(BOTH) @map("listing_type")
   status      ListingStatus @default(DRAFT) @map("status")
   location    String        @map("location") @db.VarChar(200)

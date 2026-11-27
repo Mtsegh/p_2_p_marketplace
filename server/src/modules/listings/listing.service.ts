@@ -46,6 +46,7 @@ export async function createListing(
     description: input.description,
     condition: input.condition,
     priceCents: input.priceCents ?? null,
+    currency: input.currency,
     listingType: input.listingType,
     status: "DRAFT",
     location: input.location,
@@ -96,6 +97,7 @@ export async function updateListing(
     ...(input.description !== undefined && { description: input.description }),
     ...(input.condition !== undefined && { condition: input.condition }),
     ...(input.priceCents !== undefined && { priceCents: input.priceCents }),
+    ...(input.currency !== undefined && { currency: input.currency }),
     ...(input.listingType !== undefined && { listingType: input.listingType }),
     ...(input.status !== undefined && { status: input.status }),
     ...(input.categoryId !== undefined && {

@@ -570,7 +570,8 @@ Requires `Authorization`, a verified email, and a trusted `Origin`. Body:
 | `title`       | 1 to 200 characters after trimming                                          |
 | `description` | 1 to 2000 characters after trimming                                         |
 | `condition`   | `NEW`, `LIKE_NEW`, `GOOD`, `FAIR`, or `POOR` (default `GOOD`)               |
-| `priceCents`  | whole cents ≥ 0 (required when `listingType` is `SALE` or `BOTH`)           |
+| `priceCents`  | whole minor units ≥ 0 (required when `listingType` is `SALE` or `BOTH`)     |
+| `currency`    | `USD` (default) or `NGN`; returned on every `ListingDto`                    |
 | `listingType` | `SALE`, `EXCHANGE`, or `BOTH` (default `BOTH`)                              |
 | `categoryId`  | optional UUID of an existing category                                       |
 | `location`    | 1 to 200 characters after trimming                                          |
@@ -670,7 +671,8 @@ Creating a proposal additionally requires a verified email address.
 
 ### `POST /api/v1/deals`
 
-Body: `{ "listingId": "<uuid>", "amountCents": <int > 0> }`. `201` with
+Body: `{ "listingId": "<uuid>", "amountCents": <int > 0> }`. The deal inherits
+the listing's `currency`, which is returned on every `DealDto`. `201` with
 `{ "data": { "deal": <DealDto> } }`. Rejections: `422` for your own listing,
 an exchange-only listing, or a duplicate pending proposal; `409` when the
 listing is not active; `403` when the email is unverified.

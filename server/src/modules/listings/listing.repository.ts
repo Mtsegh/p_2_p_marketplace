@@ -47,6 +47,7 @@ export function createListing(data: {
   description: string;
   condition: ListingCondition;
   priceCents: number | null;
+  currency: string;
   listingType: ListingType;
   status: ListingStatus;
   location: string;
@@ -59,6 +60,7 @@ export function createListing(data: {
       description: data.description,
       condition: data.condition,
       priceCents: data.priceCents,
+      currency: data.currency,
       listingType: data.listingType,
       status: data.status,
       location: data.location,
@@ -81,6 +83,7 @@ export function updateListing(
     description: string;
     condition: ListingCondition;
     priceCents: number | null;
+    currency: string;
     listingType: ListingType;
     status: ListingStatus;
     categoryId: string | null;
@@ -94,6 +97,7 @@ export function updateListing(
       ...(data.description !== undefined && { description: data.description }),
       ...(data.condition !== undefined && { condition: data.condition }),
       ...(data.priceCents !== undefined && { priceCents: data.priceCents }),
+      ...(data.currency !== undefined && { currency: data.currency }),
       ...(data.listingType !== undefined && { listingType: data.listingType }),
       ...(data.status !== undefined && { status: data.status }),
       ...(data.categoryId !== undefined && {

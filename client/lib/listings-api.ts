@@ -31,6 +31,7 @@ export interface Listing {
   description: string;
   condition: ListingCondition;
   priceCents: number | null;
+  currency: "USD" | "NGN";
   listingType: ListingType;
   status: ListingStatus;
   location: string;
@@ -57,6 +58,7 @@ export interface CreateListingInput {
   description: string;
   condition?: ListingCondition;
   priceCents?: number | null;
+  currency?: "USD" | "NGN";
   listingType?: ListingType;
   categoryId?: string;
   location: string;
@@ -67,6 +69,7 @@ export interface UpdateListingInput {
   description?: string;
   condition?: ListingCondition;
   priceCents?: number;
+  currency?: "USD" | "NGN";
   listingType?: ListingType;
   categoryId?: string;
   location?: string;

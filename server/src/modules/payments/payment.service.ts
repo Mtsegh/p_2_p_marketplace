@@ -70,7 +70,7 @@ export async function createCheckout(userId: string, dealId: string) {
 
   const intent = await testPaymentProvider.createPayment({
     amountCents: deal.amountCents!,
-    currency: "USD",
+    currency: deal.currency,
     description: `Payment for deal ${deal.id}`,
     idempotencyKey: deal.id,
   });
@@ -207,8 +207,8 @@ export async function handleWebhook(payload: WebhookPayload) {
   };
 }
 
-export function getTransactionForDeal(dealId: string) {
-  return repository.findTransactionForDeal(dealId);
+export function getTransactionForDeal(dealId: string, userId: string) {
+  return repository.findTransactionForDeal(dealId, userId);
 }
 
 export function listTransactions(userId: string) {
