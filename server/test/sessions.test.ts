@@ -66,6 +66,12 @@ describe("DELETE /api/v1/auth/sessions/:sessionId", () => {
       .set("Cookie", user.cookie!)
       .expect(401);
 
+    // The other device's access token stops working immediately too.
+    await request(app)
+      .get("/api/v1/auth/me")
+      .set("Authorization", `Bearer ${user.accessToken}`)
+      .expect(401);
+
     await request(app)
       .post("/api/v1/auth/refresh")
       .set("Cookie", currentCookie)

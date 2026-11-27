@@ -1,7 +1,7 @@
 import type { Request, RequestHandler } from "express";
 import type { UserRole } from "../../generated/prisma/enums.js";
 import { AppError } from "../../lib/app-error.js";
-import { findUserById } from "./auth.repository.js";
+import { findSessionAuthState, findUserById } from "./auth.repository.js";
 import { isSessionDenied } from "./token-denylist.js";
 import { verifyAccessToken } from "./tokens.js";
 
@@ -32,6 +32,15 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   }
 
   if (await isSessionDenied(claims.sessionId)) {
+    next(AppError.unauthorized("This session has ended. Sign in again."));
+    return;
+  }
+
+  // The denylist is an optimisation, not the source of truth. A revoked session
+  // or a suspended user must lose access even if Redis missed the update.
+  const session = await findSessionAuthState(claims.sessionId);
+
+  if (!session || session.revokedAt || session.user.status !== "ACTIVE") {
     next(AppError.unauthorized("This session has ended. Sign in again."));
     return;
   }

@@ -127,6 +127,21 @@ export function revokeAllUserSessions(userId: string) {
   });
 }
 
+/**
+ * Live state for an access token's session. The Redis denylist is a fast path,
+ * but it can fail open; this read makes DB revocation and suspension effective
+ * even when the denylist misses.
+ */
+export function findSessionAuthState(sessionId: string) {
+  return prisma.session.findUnique({
+    where: { id: sessionId },
+    select: {
+      revokedAt: true,
+      user: { select: { status: true } },
+    },
+  });
+}
+
 export interface CreateAuthTokenInput {
   userId: string;
   type:

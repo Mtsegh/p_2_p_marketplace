@@ -171,6 +171,33 @@ describe("POST /api/v1/payments/checkout", () => {
   });
 });
 
+describe("GET /api/v1/payments/transaction", () => {
+  it("returns the transaction to a deal participant", async () => {
+    const { buyer, deal } = await paidDealSetup();
+    await auth(buyer.accessToken)(
+      request(app)
+        .post("/api/v1/payments/checkout")
+        .set("Origin", "http://localhost:3000")
+        .send({ dealId: deal.id }),
+    ).expect(201);
+
+    const response = await auth(buyer.accessToken)(
+      request(app).get(`/api/v1/payments/transaction?dealId=${deal.id}`),
+    ).expect(200);
+
+    expect(response.body.data.transaction.dealId).toBe(deal.id);
+  });
+
+  it("hides the transaction from a user outside the deal", async () => {
+    const { deal } = await paidDealSetup();
+    const outsider = await registerUser(app);
+
+    await auth(outsider.accessToken)(
+      request(app).get(`/api/v1/payments/transaction?dealId=${deal.id}`),
+    ).expect(404);
+  });
+});
+
 describe("POST /api/v1/payments/webhook", () => {
   it("rejects a missing or invalid signature", async () => {
     const payload = webhookBody("evt_1", "test_pay_1");

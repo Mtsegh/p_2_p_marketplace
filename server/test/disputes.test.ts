@@ -120,6 +120,22 @@ describe("disputes", () => {
     await openDispute(stranger.accessToken, deal.id).expect(403);
   });
 
+  it("hides a dispute from a non-participant", async () => {
+    const { buyer, deal } = await securedDeal();
+
+    await openDispute(buyer.accessToken, deal.id).expect(201);
+
+    const participant = await auth(buyer.accessToken)(
+      request(app).get(`/api/v1/disputes/deal/${deal.id}`),
+    ).expect(200);
+    expect(participant.body.data.dispute.dealId).toBe(deal.id);
+
+    const stranger = await registerUser(app);
+    await auth(stranger.accessToken)(
+      request(app).get(`/api/v1/disputes/deal/${deal.id}`),
+    ).expect(404);
+  });
+
   it("requires the deal to have secured funds", async () => {
     const seller = await registerUser(app);
     const buyer = await registerUser(app);

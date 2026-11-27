@@ -34,7 +34,7 @@ export const createCheckout: RequestHandler = async (req, res) => {
 
 export const getTransaction: RequestHandler = async (req, res) => {
   const { dealId } = parseInput(transactionQuerySchema, req.query);
-  const tx = await service.getTransactionForDeal(dealId);
+  const tx = await service.getTransactionForDeal(dealId, req.auth!.userId);
 
   if (!tx) {
     throw AppError.notFound("Transaction not found");

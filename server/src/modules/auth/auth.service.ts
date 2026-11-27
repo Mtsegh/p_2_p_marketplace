@@ -289,10 +289,9 @@ export async function revokeOwnedSession(
     throw AppError.notFound("Session not found");
   }
 
-  if (sessionId === currentSessionId) {
-    await denySession(sessionId);
-    return { revokedCurrent: true };
-  }
+  // Deny every revoked session, not just the current one, so an access token
+  // already held by another device stops working immediately.
+  await denySession(sessionId);
 
-  return { revokedCurrent: false };
+  return { revokedCurrent: sessionId === currentSessionId };
 }

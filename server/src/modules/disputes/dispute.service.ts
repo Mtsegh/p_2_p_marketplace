@@ -200,9 +200,13 @@ export async function resolveDispute(
   return result;
 }
 
-export async function getDisputeForDeal(dealId: string) {
-  return prisma.dispute.findUnique({
-    where: { dealId },
+/** Reads a dispute only for a participant in its deal. */
+export async function getDisputeForDeal(dealId: string, userId: string) {
+  return prisma.dispute.findFirst({
+    where: {
+      dealId,
+      deal: { OR: [{ buyerId: userId }, { sellerId: userId }] },
+    },
     include: DISPUTE_INCLUDE,
   });
 }

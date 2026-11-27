@@ -26,7 +26,7 @@ export const openDispute: RequestHandler = async (req, res) => {
 
 export const getDispute: RequestHandler = async (req, res) => {
   const { dealId } = parseInput(disputeParamsSchema, req.params);
-  const dispute = await service.getDisputeForDeal(dealId);
+  const dispute = await service.getDisputeForDeal(dealId, req.auth!.userId);
 
   if (!dispute) {
     throw AppError.notFound("Dispute not found");

@@ -17,7 +17,9 @@ const protocolUrl = (protocols: readonly string[]) =>
     `must start with ${protocols.join(" or ")}`,
   );
 
-const envSchema = z
+const PLACEHOLDER_SECRET = /test-only|replace-with|change-me/i;
+
+export const envSchema = z
   .object({
     NODE_ENV: z
       .enum(["development", "test", "production"])
@@ -118,6 +120,30 @@ const envSchema = z
         code: "custom",
         path: ["BREVO_API_KEY"],
         message: "is required when EMAIL_PROVIDER is brevo",
+      });
+    }
+
+    // These defaults are public. Production must supply real secrets or a
+    // forged webhook / cron request would be trivially accepted.
+    if (
+      value.NODE_ENV === "production" &&
+      PLACEHOLDER_SECRET.test(value.WEBHOOK_SECRET)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["WEBHOOK_SECRET"],
+        message: "must be a real secret in production",
+      });
+    }
+
+    if (
+      value.NODE_ENV === "production" &&
+      PLACEHOLDER_SECRET.test(value.CRON_SECRET)
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["CRON_SECRET"],
+        message: "must be a real secret in production",
       });
     }
 

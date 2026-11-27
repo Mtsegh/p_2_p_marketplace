@@ -37,10 +37,13 @@ export function findTransactionByPaymentId(providerPaymentId: string) {
   });
 }
 
-/** Finds a transaction for a deal (used by the status endpoint). */
-export function findTransactionForDeal(dealId: string) {
+/** Finds a transaction for a deal, scoped to one of its two participants. */
+export function findTransactionForDeal(dealId: string, userId: string) {
   return prisma.transaction.findFirst({
-    where: { dealId },
+    where: {
+      dealId,
+      deal: { OR: [{ buyerId: userId }, { sellerId: userId }] },
+    },
     orderBy: { createdAt: "desc" },
     select: TRANSACTION_SELECT,
   });

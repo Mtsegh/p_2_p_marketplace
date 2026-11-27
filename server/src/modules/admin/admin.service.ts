@@ -3,6 +3,7 @@ import { prisma } from "../../db/prisma.js";
 import { AppError } from "../../lib/app-error.js";
 import { invalidateCache } from "../../lib/cache.js";
 import { toUserDto } from "../auth/auth.dto.js";
+import { denySession } from "../auth/token-denylist.js";
 import { getEffectiveSettings, type EffectiveSettings } from "./admin.settings.js";
 import type { ListingParams, SettingsInput } from "./admin.types.js";
 
@@ -38,7 +39,7 @@ export async function setUserStatus(
     throw new AppError("SELF_ACTION", 422, "You cannot change your own status");
   }
 
-  return prisma.$transaction(async (tx) => {
+  const { dto, revokedSessionIds } = await prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({ where: { id: userId }, include: { profile: true } });
 
     if (!user) {
@@ -49,10 +50,19 @@ export async function setUserStatus(
 
     await tx.user.update({ where: { id: userId }, data: { status } });
 
-    // Suspending a user ends their sessions immediately.
+    // Suspending a user ends their sessions immediately, both in the database
+    // and in the access-token denylist.
+    let revokedSessionIds: string[] = [];
+
     if (status === "SUSPENDED") {
-      await tx.session.updateMany({
+      const sessions = await tx.session.findMany({
         where: { userId, revokedAt: null },
+        select: { id: true },
+      });
+      revokedSessionIds = sessions.map((session) => session.id);
+
+      await tx.session.updateMany({
+        where: { id: { in: revokedSessionIds } },
         data: { revokedAt: new Date() },
       });
     }
@@ -60,8 +70,12 @@ export async function setUserStatus(
     await audit(tx, actorId, "user.status", "user", userId, before, { status });
 
     const updated = await tx.user.findUnique({ where: { id: userId }, include: { profile: true } });
-    return toUserDto(updated!);
+    return { dto: toUserDto(updated!), revokedSessionIds };
   });
+
+  await Promise.all(revokedSessionIds.map((id) => denySession(id)));
+
+  return dto;
 }
 
 /** Removes or restores a listing by setting its moderation status. */
