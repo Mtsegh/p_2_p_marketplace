@@ -314,7 +314,7 @@ These are `[HEURISTIC]` patterns tuned for trust and speed. Adapt, but keep the 
 ```tsx
 <li className="@container">
   <article className="relative grid gap-3 rounded-md border border-hairline bg-surface p-3 hover:border-line @sm:grid-cols-[10rem_1fr]">
-    <div className="relative aspect-[4/3] overflow-hidden rounded-sm bg-canvas">
+    <div className="relative aspect-4/3 overflow-hidden rounded-sm bg-canvas">
       <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 100vw" className="object-cover" />
     </div>
     <div className="flex min-w-0 flex-col gap-1">
